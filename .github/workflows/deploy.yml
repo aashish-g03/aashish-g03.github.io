@@ -1,4 +1,4 @@
-name: Build and Deploy
+name: CI
 
 on:
   push:
@@ -7,12 +7,13 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: true
 
+# Deploys are Cloudflare Workers Builds' (main → the Worker in wrangler.jsonc); this workflow only tests and reports.
 jobs:
   build-and-deploy:
     runs-on: ubuntu-latest
@@ -35,14 +36,3 @@ jobs:
       # draws the WebGL hero in software, so its timings aren't the site's. `npm run gate:lh` stays the gate locally, on AC.
       - run: npm run gate:lh
         continue-on-error: true
-
-      - name: Deploy to deployment branch
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_branch: deployment
-          publish_dir: ./out
-          force_orphan: true
-          enable_jekyll: false
-          commit_message: 'deploy: built from ${{ github.sha }}'

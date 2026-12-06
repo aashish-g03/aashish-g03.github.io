@@ -1,0 +1,11 @@
+{
+  // Cloudflare Workers Builds deploys main: the Worker "aashishgupta-tech" (www.aashishgupta.tech) serves the static
+  // export in ./out (`npm run build`), as deployed on launch day (owner, Dec 6).
+  "name": "aashishgupta-tech",
+  "compatibility_date": "2026-11-27",
+  "assets": {
+    "directory": "./out",
+    "not_found_handling": "404-page",
+    "html_handling": "auto-trailing-slash"
+  }
+}
