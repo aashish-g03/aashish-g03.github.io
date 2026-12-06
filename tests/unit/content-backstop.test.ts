@@ -9,6 +9,7 @@ import { roles } from '@/content/experience';
 import * as seo from '@/content/seo';
 import { site } from '@/content/site';
 import { sentences } from '@/content/text';
+import { handoff } from '@/lib/webmcp/answer';
 import * as work from '@/content/work';
 
 // Batch G item 6 (the owner's hardest rule, from the content side): the router may deflect every question, but an
@@ -96,6 +97,8 @@ it('no authored answer, conversation, Experience, project, About, engine, meta, 
   // What search engines and agents read besides the page text (owner, Dec 6): the meta titles and descriptions, the
   // share image's alt, the composer's aria labels, every page's JSON-LD and /llms.txt.
   all.push(...strings(site), ...strings(contactUnit), ...strings(seo), ...work.projects.flatMap((p) => strings(seo.projectLd(p))));
+  // WebMCP's ask_portfolio: its hand-off (the tool's description is read from the registered tool in webmcp.test).
+  all.push(handoff());
   all.push(...seo.llmsTxt().split('\n').map((l) => l.replace(/\]\([^)]*\)/g, ']')));
   expect(all.length).toBeGreaterThan(500);
   const bad = [...new Set(all.flatMap((t) => sentences(t)))].flatMap((s) => violations(s).map((k) => `${k}: ${s}`));

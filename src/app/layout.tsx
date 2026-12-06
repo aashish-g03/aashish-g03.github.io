@@ -8,6 +8,7 @@ import { SkipLink } from '@/components/chrome/SkipLink';
 import { SECTIONS } from '@/content/ids';
 import { site } from '@/content/site';
 import { Analytics } from '@/lib/analytics';
+import { WebMcp } from '@/components/WebMcp';
 import { headScript } from '@/lib/boot/head';
 import { hideCss } from '@/lib/boot/hide-css';
 import { ScrewTurner } from '@/lib/motion/screws';
@@ -57,6 +58,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         {children}
         <Analytics />
         <Hydrated />
+        <WebMcp />
         <ScrewTurner />
       </body>
     </html>

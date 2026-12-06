@@ -22,3 +22,7 @@
 # Home points agents at the site's data (owner, Dec 6: Cloudflare's agent-readiness "Link headers").
 /
   Link: </sitemap.xml>; rel="sitemap", </llms.txt>; rel="describedby"; type="text/markdown"
+
+# Chrome's WebMCP origin trial (owner, Dec 6; expires 2027-03-30): every page, so ask_portfolio registers (src/lib/webmcp).
+/*
+  Origin-Trial: AiFsejCa53VpfwEPhQ3ciKuuDcn1nWM2Tov8OyUg+45Wf7DQYG4TWJXmchmJMiKNz/iTBirZygrUBaF0L6yHPA4AAABVeyJvcmlnaW4iOiJodHRwczovL3d3dy5hYXNoaXNoZ3VwdGEudGVjaDo0NDMiLCJmZWF0dXJlIjoiV2ViTUNQIiwiZXhwaXJ5IjoxODA2MzY0ODAwfQ==
