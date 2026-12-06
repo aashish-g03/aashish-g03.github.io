@@ -2,6 +2,7 @@
 import { useEffect, useRef } from 'react';
 import { site } from '@/content/site';
 import { isProductionHost } from './analytics-host';
+import { installErrorReporting } from './track';
 import { drain } from './v3-events';
 
 declare global {
@@ -35,6 +36,8 @@ export function Analytics() {
   const last = useRef<string | null>(null);
   useEffect(() => {
     if (isProductionHost(location.hostname)) loadGa(site.gaId);
+    // js_error only where gtag exists: the production host (above), or a test that installs its own capturing gtag.
+    const offErrors = window.gtag ? installErrorReporting(window) : () => {};
     const send = (path: string) => {
       if (last.current === path) return;
       last.current = path;
@@ -42,7 +45,11 @@ export function Analytics() {
       window.gtag?.('event', 'page_view', { page_path: path, page_location, page_title: document.title });
     };
     send(location.pathname);
-    return drain('v3:route', ({ path }) => send(path));
+    const offRoute = drain('v3:route', ({ path }) => send(path));
+    return () => {
+      offErrors();
+      offRoute();
+    };
   }, []);
   return null;
 }

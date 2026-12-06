@@ -2,13 +2,11 @@ import { pageMeta } from '@/app/meta';
 import { Chrome } from '@/components/chrome/Chrome';
 import { Rich } from '@/components/text/Rich';
 import { WRITE_DIRECTLY } from '@/content/conversation';
+import { JsonLd } from '@/components/JsonLd';
+import { pageCopy, personPageLd } from '@/content/seo';
 import { site } from '@/content/site';
 
-export const metadata = pageMeta(
-  '/contact/',
-  'Contact',
-  'Write to Aashish Gupta about building agents. The message form delivers to his inbox.',
-);
+export const metadata = pageMeta('/contact/', pageCopy.contact.title, pageCopy.contact.description);
 
 /** /contact/ (§4.1, §7.6.6): its own line, then the composer in FORM from load. */
 export default function Contact() {
@@ -25,6 +23,7 @@ export default function Contact() {
           </p>
           <p className="page-line nojs-only">{site.contactUnit.pageLineNoJs}</p>
         </div>
+        <JsonLd data={personPageLd} />
       </main>
     </Chrome>
   );

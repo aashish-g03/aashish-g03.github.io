@@ -31,7 +31,9 @@ export const site = {
   url: 'https://www.aashishgupta.tech',
   email,
   links,
-  description: 'Aashish Gupta builds AI agents that run in production, at Leena AI and in his own open projects.',
+  /** Home's <title> and OG/Twitter title: short for search results (owner, Dec 6; Bing flagged the 80-char one). The hero keeps the full role line. */
+  homeTitle: `${name} · SDE II at Leena AI · Agent systems`,
+  description: 'Aashish Gupta builds AI agents and proves they work: in production at Leena AI and in his own open projects.',
 
   /** The first screen (§7.1). */
   hero: {

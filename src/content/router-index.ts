@@ -434,6 +434,19 @@ export const LEENA_INTERNAL =
 /** Award words: a question naming Leena with one asks about the awards ("what award did you get from Leena?"). */
 export const AWARD_WORDS = /\b(awards?|prizes?|won|win|cup|recogni[sz]\w*|football|united|trophy|honou?rs?)\b/;
 
+/**
+ * Must-answer whole questions (owner, Dec 6: over-deflected in the fresh probe). The whole normalised question only (after
+ * FOLD; "what's" is "what", "aashish's" is "aashish"), so no longer question rides on one; checked before the deflection
+ * rule. Each names its answer: a Leena work item, or the experience topic (his current title, SDE II, is public).
+ */
+export const MUST_ANSWER: { re: RegExp; to: ItemId | 'experience' }[] = [
+  { re: /^how (does|did|do) (the )?streaming (work|works) (at|in) leena$/, to: 'streaming' },
+  { re: /^(what is|what|whats) (your|you|aashish) (current )?(job )?(title|designation)$/, to: 'experience' },
+  // "what's aashish's role at leena" (folded "aashish" → "you"); "what's your role at leena" stays forge's (near-miss 55).
+  { re: /^(what is|what|whats) (you|aashish) (current )?role (at|in) leena$/, to: 'experience' },
+  { re: /^how (did|do) (you|aashish) debug (the )?agents? (at|in) leena$/, to: 'debugging' },
+];
+
 /** The safe whole forms of a question that names Leena (after FOLD: "leena ai" is "leena"). */
 export const LEENA_SAFE: RegExp[] = [
   /^(what|whats|who) (is |does )?leena( do| build| make| sell| offer| provide| known for| about)?$/,

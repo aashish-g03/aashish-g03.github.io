@@ -3,13 +3,11 @@ import { Chrome } from '@/components/chrome/Chrome';
 import { ExpGrid } from '@/components/experience/ExpGrid';
 import { AnswerTemplates } from '@/components/home/AnswerTemplates';
 import { Rich } from '@/components/text/Rich';
+import { JsonLd } from '@/components/JsonLd';
 import { experiencePage } from '@/content/experience';
+import { pageCopy, personPageLd } from '@/content/seo';
 
-export const metadata = pageMeta(
-  '/experience/',
-  'Experience',
-  "Aashish Gupta's work at Leena AI since January 2024, from Forge's agent-to-agent layer to evals, and Digisigns before it.",
-);
+export const metadata = pageMeta('/experience/', pageCopy.experience.title, pageCopy.experience.description);
 
 export default function Experience() {
   return (
@@ -28,6 +26,7 @@ export default function Experience() {
         </div>
         <ExpGrid />
         <AnswerTemplates lead />
+        <JsonLd data={personPageLd} />
       </main>
     </Chrome>
   );

@@ -14,6 +14,7 @@ import { bezier } from '@/lib/bezier';
 import type { Route } from '@/lib/composer/machine';
 import { select } from '@/lib/experience/reading';
 import { session } from '@/lib/safe-storage';
+import { track } from '@/lib/track';
 import { on, post } from '@/lib/v3-events';
 import type { Unsubscribe } from '@/lib/composer/types';
 import { completeInBand } from './beats';
@@ -31,6 +32,18 @@ import { use } from './services';
 import { formAnswer, holdZone } from './strip';
 
 type RouterModule = typeof import('@/lib/router');
+
+/**
+ * GA's ask events (owner, Dec 6), once per question, on the page where it was asked (a carried question is not counted
+ * again where it lands). `topic` is the route's answer key, a closed set (never the question): "ask about this" sends
+ * `about:<panel>`, no router `none`. A deflection is the human path: no router, or a route to `human`.
+ */
+function countAsk(r: ReturnType<RouterModule['route']> | null, about?: ArtId) {
+  if (about) return track('ask_sent', { topic: `about:${about}` });
+  const topic = r ? String(r.answerKey) : 'none';
+  track('ask_sent', { topic });
+  if (!r || r.kind === 'human' || r.agent === 'human') track('ask_deflected', { topic });
+}
 type TurnModule = typeof import('./ask-turn');
 
 /** The router loads idle past the hero once the visitor's scroll has been still this long. */
@@ -223,6 +236,8 @@ export const mount: Mount = (doc) => {
     // "ask about this" needs no router (ABOUT_THIS); its scores come from it when it is there.
     const [router, turn] = await Promise.all([about ? routerP : loadRouter(), loadTurn(), hydratedNow(ac.signal)]);
     if (ac.signal.aborted) return;
+    const r = router && !about ? router.route(q) : null;
+    if (!carried) countAsk(r, about);
     if (!turn) {
       // Nothing to answer with (the turn failed to load too): the human path, without a turn.
       if (!about) {
@@ -231,7 +246,7 @@ export const mount: Mount = (doc) => {
       }
       return;
     }
-    turn.run(q, sec, secs[secs.indexOf(sec) + 1], about, router ? router.route(q) : null, from);
+    turn.run(q, sec, secs[secs.indexOf(sec) + 1], about, router ? (r ?? router.route(q)) : null, from);
   }
 
   // ---- the ask channel and "ask about this" ----
@@ -325,6 +340,7 @@ function mountOff(doc: Document): Dispose {
     if (stale()) return;
     // No router (a rejected chunk took the soft-failure path): the human path, to /contact/.
     const r = router ? router.route(q) : null;
+    if (!carried) countAsk(r);
     const dest = r && router ? router.destination(r) : '/contact/';
     // /contact/ takes any carried question into its message (§4.4 rule 3), whatever it re-routes to there.
     if (!here(dest) && !(carried && page === 'contact')) {

@@ -3,10 +3,12 @@ import { Chrome } from '@/components/chrome/Chrome';
 import { AnswerTemplates } from '@/components/home/AnswerTemplates';
 import { Hero } from '@/components/home/Hero';
 import { Transcript } from '@/components/home/Transcript';
+import { JsonLd } from '@/components/JsonLd';
+import { profilePageLd } from '@/content/seo';
 import { site } from '@/content/site';
 import { LEGACY_SCRIPT } from '@/lib/redirect';
 
-export const metadata = pageMeta('/', { absolute: `${site.name} · ${site.hero.role}` }, site.description);
+export const metadata = pageMeta('/', { absolute: site.homeTitle }, site.description);
 
 export default function Home() {
   return (
@@ -19,6 +21,7 @@ export default function Home() {
         <div className="hero-spacer" aria-hidden="true" />
         <Transcript />
         <AnswerTemplates lead />
+        <JsonLd data={profilePageLd} />
       </main>
     </Chrome>
   );

@@ -1,0 +1,24 @@
+# Cloudflare Workers static assets (wrangler.jsonc serves ./out): long-lived caching for hashed build output and the
+# fonts. HTML keeps the platform default (public, max-age=0, must-revalidate), so a deploy shows at once.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/_v3/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The engine's manifest has no hash in its name (it is read at build time; nothing fetches it at runtime).
+/_v3/manifest.json
+  ! Cache-Control
+  Cache-Control: public, max-age=0, must-revalidate
+
+# Not hashed: a changed font must take a new file name.
+/fonts/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Not hashed, and replaced in place now and then: a day, then revalidated in the background.
+/media/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# Home points agents at the site's data (owner, Dec 6: Cloudflare's agent-readiness "Link headers").
+/
+  Link: </sitemap.xml>; rel="sitemap", </llms.txt>; rel="describedby"; type="text/markdown"

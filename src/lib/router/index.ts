@@ -2,7 +2,7 @@
 // descriptions, an alias pass, and answer kinds that decide how the first sentence may read.
 import { directRules, TEMPLATES } from '@/content/answers';
 import {
-  aliases, AVAILABILITY, AWARD_WORDS, COMMERCIAL, FRAGMENT_WORDS, INTERNAL_NAME, NOITEM_DOMAIN, NOITEM_PAST, NOITEM_SAFE, ITEM_AUTHOR, ITEM_DENY, ITEM_SHAPES, LEENA_INTERNAL, LEENA_ITEM_DENY, RECRUITER, RECRUITER_OWN, ITEM_JOB, ITEM_OWN_JOBS, PAST, PROJECT_ITEMS, CHANGE_NEXT_TO_JOB, CLASS, COMPANY_SIZE, DISCLOSURE, FOLD, FOLD_KEEP, FOLD_LEXICON, GATED, JOB_NOUN, LEENA_SAFE, MANAGES,
+  aliases, AVAILABILITY, AWARD_WORDS, COMMERCIAL, FRAGMENT_WORDS, INTERNAL_NAME, NOITEM_DOMAIN, NOITEM_PAST, NOITEM_SAFE, ITEM_AUTHOR, ITEM_DENY, ITEM_SHAPES, LEENA_INTERNAL, LEENA_ITEM_DENY, RECRUITER, RECRUITER_OWN, ITEM_JOB, ITEM_OWN_JOBS, PAST, PROJECT_ITEMS, CHANGE_NEXT_TO_JOB, CLASS, COMPANY_SIZE, DISCLOSURE, FOLD, FOLD_KEEP, FOLD_LEXICON, GATED, JOB_NOUN, LEENA_SAFE, MANAGES, MUST_ANSWER,
   OWN_ROUTES, SEEKING, SEEKING_LEAD, SEEKING_YOU, TEAM_SIZE, LOW_MARGIN, MIN_LEAD, MIN_SCORE, PERSONAL, QUESTION_WORDS, SCORE_ITEMS, STOP,
 } from '@/content/router-index';
 import type { Answer, ItemId, Topic } from '@/content/types';
@@ -341,6 +341,7 @@ function customerSubject(s: string, hits: Hit[]): boolean {
  */
 export function deflects(q: string): boolean {
   const n = fold(normalise(q));
+  if (MUST_ANSWER.some((m) => m.re.test(n))) return false;
   const hits = named(n);
   const item = hits.length > 0;
   // A job noun with a seeking verb, or a word of change beside it. With an item named (its own jobs and roles), only
@@ -388,6 +389,13 @@ export function route(q: string): RouteResult {
   const confident = top.score >= MIN_SCORE && lead >= MIN_LEAD && lead / (top.score || 1) >= LOW_MARGIN;
   // Availability, his own team's size and the undisclosed facts are always the human's, before aliases and scoring.
   if (deflects(q)) return human(scores, 'alias');
+  // The owner's must-answer whole questions: their named answer, before the rest.
+  const must = MUST_ANSWER.find((m) => m.re.test(fold(n)));
+  if (must?.to === 'experience') return topicRoute('experience', ts, 'alias', scores);
+  if (must) {
+    const a = aliases.find((x) => x.item === must.to)!;
+    return itemRoute(n, { item: a.item, agent: 'experience', name: a.name }, 'alias', [], scores);
+  }
   const hits = named(n);
 
   const items = [...new Map(hits.map((h) => [h.item, h])).values()];

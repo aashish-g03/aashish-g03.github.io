@@ -11,6 +11,7 @@ import { validate } from '@/lib/contact-valid';
 import { openMailto } from '@/lib/mailto';
 import { bindPress } from '@/lib/press-dom';
 import { local } from '@/lib/safe-storage';
+import { track } from '@/lib/track';
 import { emit } from '@/lib/v3-events';
 import { removeEngAttr, setEngAttr, setEngStyle } from './dom';
 import { inTouchWindow, isGliding, register, request, scrollOwn } from './frame';
@@ -396,7 +397,11 @@ export const mount: Mount = (doc) => {
           signal: ac.signal,
           trace,
           setSend,
-          sent: () => m.dispatch({ t: 'sent' }),
+          sent: () => {
+            m.dispatch({ t: 'sent' });
+            // GA (owner, Dec 6): the topic's name only, a closed set; never a field's text.
+            track('form_sent', { topic: t });
+          },
         },
         f,
       );
@@ -420,6 +425,7 @@ export const mount: Mount = (doc) => {
     if (!field || !cu.starters[i]) return;
     starter = i;
     field.value = cu.starters[i];
+    track('starter_used', { k: i + 1 });
     m.dispatch({ t: 'input', value: field.value });
     // On a phone the field is not focused, so no keyboard comes up, and ASK asks (batch F item 9, owner): a field the
     // visitor already focused keeps its focus. Otherwise the trace says "Enter to ask": focus goes to the field, the
@@ -451,6 +457,7 @@ export const mount: Mount = (doc) => {
       // SUGGEST cycles the starters the row shows into the field (batch F item 8: "k of N", N the shown count).
       starter = (starter + 1) % shownStarters;
       field.value = cu.starters[starter];
+      track('starter_used', { k: starter + 1 });
       m.dispatch({ t: 'input', value: field.value });
       keyLeft.classList.add('on');
       // A touch press with the field unfocused leaves it so, as a starter key's does (batch F item 9): its "press ASK"

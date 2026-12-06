@@ -51,12 +51,25 @@ test('404 is a quiet page: its line, Back home, no canvas, no composer, no hash 
   expect(html).not.toMatch(/rel="canonical"/);
 });
 
-test('home has Person JSON-LD with sameAs links and Delhi NCR @d1440', async ({ page }) => {
+test('home is a ProfilePage about the Person (sameAs links, Delhi NCR); project pages describe their code @d1440', async ({ page }) => {
   await page.goto('/');
   const ld = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
-  expect(ld['@type']).toBe('Person');
-  expect(ld.address.addressLocality).toBe('Delhi NCR');
-  expect(ld.sameAs).toEqual(expect.arrayContaining(['https://github.com/aashish-g03', 'https://www.linkedin.com/in/aashish03', 'https://dev.to/aashish_g']));
+  expect(ld['@type']).toBe('ProfilePage');
+  const person = ld.mainEntity;
+  expect(person['@type']).toBe('Person');
+  expect(person.address.addressLocality).toBe('Delhi NCR');
+  expect(person.sameAs).toEqual(expect.arrayContaining(['https://github.com/aashish-g03', 'https://www.linkedin.com/in/aashish03', 'https://dev.to/aashish_g']));
+  // Existing facts only: no email, no phone (owner).
+  expect(JSON.stringify(ld)).not.toMatch(/telephone|"email"|gmail/i);
+  await page.goto('/projects/crewmate/');
+  const code = JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!);
+  expect(code).toMatchObject({ '@type': 'SoftwareSourceCode', codeRepository: 'https://github.com/aashish-g03/crewmate' });
+});
+
+test('llms.txt is Markdown with an H1 and links every page and project @d1440', () => {
+  const md = fs.readFileSync('out/llms.txt', 'utf8');
+  expect(md.split('\n')[0]).toBe('# Aashish Gupta');
+  for (const p of PAGES) expect(md).toContain(`(https://www.aashishgupta.tech${p})`);
 });
 
 test('the sitemap lists home, projects, each project, experience and contact @d1440', () => {

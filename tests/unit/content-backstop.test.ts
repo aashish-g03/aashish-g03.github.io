@@ -1,10 +1,13 @@
 import * as about from '@/content/about';
 import * as aboutThis from '@/content/about-this';
 import * as answers from '@/content/answers';
+import * as contactUnit from '@/content/contact-unit';
 import * as conversation from '@/content/conversation';
 import { engineStrings } from '@/content/engine-strings';
 import * as experience from '@/content/experience';
 import { roles } from '@/content/experience';
+import * as seo from '@/content/seo';
+import { site } from '@/content/site';
 import { sentences } from '@/content/text';
 import * as work from '@/content/work';
 
@@ -87,9 +90,13 @@ it('the backstop patterns catch each forbidden class', () => {
   expect(violations('Leena AI is about 300 people.')).toEqual([]);
 });
 
-it('no authored answer, conversation, Experience, project, About or engine sentence states a forbidden fact', () => {
+it('no authored answer, conversation, Experience, project, About, engine, meta, JSON-LD or llms.txt sentence states a forbidden fact', () => {
   const all = [answers, conversation, experience, work, about, aboutThis].flatMap((m) => strings(m));
   all.push(...engineStrings());
+  // What search engines and agents read besides the page text (owner, Dec 6): the meta titles and descriptions, the
+  // share image's alt, the composer's aria labels, every page's JSON-LD and /llms.txt.
+  all.push(...strings(site), ...strings(contactUnit), ...strings(seo), ...work.projects.flatMap((p) => strings(seo.projectLd(p))));
+  all.push(...seo.llmsTxt().split('\n').map((l) => l.replace(/\]\([^)]*\)/g, ']')));
   expect(all.length).toBeGreaterThan(500);
   const bad = [...new Set(all.flatMap((t) => sentences(t)))].flatMap((s) => violations(s).map((k) => `${k}: ${s}`));
   expect(bad).toEqual([]);

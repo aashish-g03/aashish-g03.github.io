@@ -40,17 +40,6 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: '#EEF1F4' };
 
-const personLd = {
-  '@context': 'https://schema.org',
-  '@type': 'Person',
-  name: site.name,
-  url: site.url,
-  jobTitle: 'Software Development Engineer II',
-  worksFor: { '@type': 'Organization', name: 'Leena AI' },
-  alumniOf: { '@type': 'CollegeOrUniversity', name: 'Delhi Technological University' },
-  address: { '@type': 'PostalAddress', addressLocality: 'Delhi NCR', addressCountry: 'IN' },
-  sameAs: [site.links.github, site.links.linkedin, site.links.devto],
-};
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -69,7 +58,6 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <Analytics />
         <Hydrated />
         <ScrewTurner />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(personLd) }} />
       </body>
     </html>
   );
