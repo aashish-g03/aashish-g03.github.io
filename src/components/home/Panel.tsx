@@ -20,7 +20,8 @@ function Minis() {
       <span>
         <Scene id="handoff" still />
       </span>
-      <span>{poster?.kind === 'img' ? <Img src={poster.src} alt="" /> : null}</span>
+      {/* 40 × 52, cover, of a 2.13:1 poster: 111 px of its width shows */}
+      <span>{poster?.kind === 'img' ? <Img src={poster.src} alt="" sizes="111px" /> : null}</span>
       <span>
         <Scene id="spark" still />
       </span>
@@ -60,7 +61,8 @@ function Thumb({ m, txt }: { m: Media | undefined; txt?: string }) {
   if (m.kind === 'img')
     return (
       <span className="thumb">
-        <Img src={m.src} alt={m.alt} />
+        {/* 112 × 63, cover: a 2.13:1 poster shows 134 px of its width (a wider image, less) */}
+        <Img src={m.src} alt={m.alt} sizes="134px" />
       </span>
     );
   return null;

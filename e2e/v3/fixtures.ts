@@ -76,6 +76,31 @@ function classicScrollbar() {
   new MutationObserver(add).observe(document, { childList: true, subtree: true });
 }
 
+/**
+ * The hero gates out software WebGL (§3.2, `hero-load.ts` `webgl2()`): the flat mark stays. CI's Ubuntu runners have no
+ * GPU, so their Chromium renders WebGL on SwiftShader, and every spec that reads the reveal would see only the flat mark.
+ * Every document therefore sees a hardware-looking renderer: the performance-caveat attribute is dropped and the
+ * renderer-info extension is hidden (the plain RENDERER string names no rasteriser), and OffscreenCanvas is removed, so
+ * the probe runs on the page, where this reaches it (an init script never runs in the probe's worker). On a GPU this
+ * changes nothing. The gate's own specs (ev-hero-reveal, "a software renderer") spoof after this one, or launch a
+ * browser of their own without it (`keepWorker`: the same spoof, OffscreenCanvas kept).
+ */
+export function hardwareGL(keepWorker?: boolean) {
+  if (!keepWorker) delete (window as { OffscreenCanvas?: unknown }).OffscreenCanvas;
+  const get = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, attrs?: unknown) {
+    const a = /webgl/.test(kind) && attrs && typeof attrs === 'object' ? { ...attrs, failIfMajorPerformanceCaveat: false } : attrs;
+    return (get as (...x: unknown[]) => unknown).call(this, kind, a);
+  } as typeof get;
+  for (const C of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+    if (!C) continue;
+    const ext = C.prototype.getExtension;
+    C.prototype.getExtension = function (this: WebGLRenderingContext, name: string) {
+      return name === 'WEBGL_debug_renderer_info' ? null : (ext as (n: string) => unknown).call(this, name);
+    } as typeof ext;
+  }
+}
+
 const guarded = new WeakSet<BrowserContext>();
 
 /** Idempotent: Playwright's own context may come through the patched newContext and the context fixture both. */
@@ -84,6 +109,7 @@ async function install(context: BrowserContext, log: Log, reply: () => SendReply
   guarded.add(context);
   await context.exposeBinding('__t1mailto', (_src, href: string) => void log.mailtos.push(href));
   await context.addInitScript(pageGuard);
+  await context.addInitScript(hardwareGL);
   if (CLASSIC_SCROLLBAR) await context.addInitScript(classicScrollbar);
   await context.route('**/api.emailjs.com/**', async (route) => {
     const req = route.request();

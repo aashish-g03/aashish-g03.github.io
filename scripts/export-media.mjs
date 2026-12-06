@@ -3,7 +3,7 @@
 // last-frame still taken from the trimmed copy (the pause control's frame). Tools: sips and cwebp (Homebrew), ffmpeg for the last frames.
 // No whole-page screenshots; never debugging-console.png.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -49,6 +49,21 @@ const CROPS = [
   { src: 'award-cand/fc5.jpg', out: 'award-football-phone', rect: [357, 402, 498, 1018], one: true },
 ];
 
+/**
+ * Width variants for images shown far smaller than their 1× file (PageSpeed, Dec 6): `<name>-<w>w.webp`, resampled from
+ * the exported file in public/media (the largest of the pair), never upscaled. `Img` adds every variant the widths map
+ * lists to a width-descriptor srcset, so with `sizes` a slot takes the smallest file that covers it. Widths are the
+ * slot's 2× and 3× (DPR 1.75 picks the 2×): the award cards' 232 px desktop and 128 px phone slots, the phone crop's
+ * 128 px column, and the crewmate poster's 112 × 63 card thumbnail (object-fit cover: 134 px of the 2.13:1 poster).
+ */
+const SIZED = [
+  { file: 'award-football-phone.webp', widths: [256, 384] },
+  { file: 'hackerrank-orchestrate-cert.webp', widths: [256, 384, 464] },
+  { file: 'award-football-thumb.webp', widths: [256, 384, 464] },
+  { file: 'award-customer-obsessed-straight.webp', widths: [256, 384, 464] },
+  { file: 'crewmate-critique-brief-poster.webp', widths: [268, 402] },
+];
+
 /** The true pixel width of every exported WebP, for `Img`'s width-descriptor srcset (§3.2). Keys are /media/ paths. */
 const WIDTHS = 'src/components/media/widths.json';
 
@@ -91,9 +106,34 @@ const crops = () => {
   }
 };
 
-// `--crops`: only the crops, then the widths map.
+/** Each SIZED file's width variants, from its own exported pixels (dwebp → PNG → sips → cwebp, as the rest). */
+const sized = () => {
+  for (const { file, widths } of SIZED) {
+    const src = join(OUT, file);
+    const x2 = src.replace(/\.webp$/, '@2x.webp');
+    const from = existsSync(x2) && width(x2) > width(src) ? x2 : src;
+    const png = join(tmp, 'sized.png');
+    for (const w of widths) {
+      run('dwebp', ['-quiet', from, '-o', png]);
+      if (width(png) <= w) continue;
+      run('sips', ['--resampleWidth', String(w), png]);
+      run('cwebp', ['-quiet', '-q', '80', '-m', '6', png, '-o', src.replace(/\.webp$/, `-${w}w.webp`)]);
+    }
+  }
+};
+
+// `--crops`: only the crops and their width variants, then the widths map.
 if (process.argv.includes('--crops')) {
   crops();
+  sized();
+  rmSync(tmp, { recursive: true, force: true });
+  writeWidths();
+  process.exit(0);
+}
+
+// `--sizes`: only the width variants, then the widths map.
+if (process.argv.includes('--sizes')) {
+  sized();
   rmSync(tmp, { recursive: true, force: true });
   writeWidths();
   process.exit(0);
@@ -126,12 +166,14 @@ for (const f of only ? IMAGES.filter((x) => x === only) : IMAGES) {
 }
 
 if (only) {
+  sized();
   rmSync(tmp, { recursive: true, force: true });
   writeWidths();
   process.exit(0);
 }
 thumbs();
 crops();
+sized();
 
 for (const g of GIFS) {
   mkdirSync(OUT, { recursive: true });

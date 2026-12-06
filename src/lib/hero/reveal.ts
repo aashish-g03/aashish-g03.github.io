@@ -292,7 +292,7 @@ const CODE_FONT = { family: 'v3 code', url: '/fonts/JetBrainsMono-700.woff2', we
  */
 async function codeFont(): Promise<string> {
   try {
-    const face = new FontFace(CODE_FONT.family, `url(${CODE_FONT.url}) format('woff2')`, { weight: CODE_FONT.weight });
+    const face = new FontFace(CODE_FONT.family, `url(${CODE_FONT.url}) format('woff2')`, { weight: CODE_FONT.weight, display: 'swap' });
     document.fonts.add(await face.load());
     return `${CODE_FONT.weight} 160px "${CODE_FONT.family}"`;
   } catch {

@@ -2,18 +2,32 @@ import WIDTHS from './widths.json';
 
 const widthOf = (src: string): number | undefined => (WIDTHS as Record<string, number>)[src];
 
+/** The width variants `scripts/export-media.mjs` made of `src` (`<name>-<w>w.webp`), as [path, width]. */
+const variantsOf = (src: string): [string, number][] => {
+  const base = src.replace(/\.webp$/, '');
+  return Object.entries(WIDTHS as Record<string, number>).filter(([k]) => k.startsWith(`${base}-`) && /^-\d+w\.webp$/.test(k.slice(base.length)));
+};
+
 /**
  * The srcset. With `sizes`, width descriptors from the files' true widths (`scripts/export-media.mjs` writes them), so a
- * phone picks the smallest file that covers its slot (§3.2); a pair of equal width is one entry. Without, 1x/2x density.
+ * phone picks the smallest file that covers its slot (§3.2): the file, its @2x when wider, and every width variant
+ * (`-<w>w`); files of equal width are one entry. Without, 1x/2x density.
  */
 function srcSetOf(src: string, x2: string, two: boolean, sizes?: string): { srcSet?: string; sizes?: string } {
-  if (!two || x2 === src) return {};
+  const pair = two && x2 !== src;
+  const more = sizes ? variantsOf(src) : [];
+  if (!pair && !more.length) return {};
   const w1 = widthOf(src);
-  const w2 = widthOf(x2);
-  // A file exported at one size only (no @2x in the widths map, batch D): its own width alone.
-  if (sizes && w1 && !w2) return { srcSet: `${src} ${w1}w`, sizes };
-  if (!sizes || !w1 || !w2) return { srcSet: `${src} 1x, ${x2} 2x` };
-  return { srcSet: w2 > w1 ? `${src} ${w1}w, ${x2} ${w2}w` : `${src} ${w1}w`, sizes };
+  const w2 = pair ? widthOf(x2) : undefined;
+  if (!sizes || !w1) return pair ? { srcSet: `${src} 1x, ${x2} 2x` } : {};
+  // An @2x missing from the widths map (a file exported at one size, batch D) drops out: the file's own width stands.
+  const all: [string, number][] = [...more, [src, w1], ...(w2 && w2 > w1 ? [[x2, w2] as [string, number]] : [])];
+  const seen = new Set<number>();
+  const set = all
+    .sort((a, b) => a[1] - b[1])
+    .filter(([, w]) => !seen.has(w) && !!seen.add(w))
+    .map(([f, w]) => `${f} ${w}w`);
+  return { srcSet: set.join(', '), sizes };
 }
 
 /** The file an `Img` of `src` would use, for warming it before it mounts (the detail's strip during the scan, U18). */

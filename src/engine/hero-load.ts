@@ -41,7 +41,7 @@ export function renderSettings(): { dpr: number; msaa: number; shadow: number } 
 
 /**
  * Whether the reveal may run here at all: never under reduced motion, never on a phone in the flat mode (`PHONE_FLAT`,
- * the pre-approved fallback), never without WebGL2. Cheap checks only: no context is created before the waits.
+ * the pre-approved fallback), never without WebGL2 (a software renderer counts as none, `webgl2()`). Cheap checks only: no context is created before the waits.
  */
 function allowed(reduced: () => boolean): boolean {
   if (reduced()) return false;
@@ -49,15 +49,74 @@ function allowed(reduced: () => boolean): boolean {
   return typeof WebGL2RenderingContext !== 'undefined';
 }
 
-/** A real WebGL2 context can be made (a blocklisted GPU has the global and no context). Run only after the waits. */
-function webgl2(): boolean {
+/** A software rasteriser's renderer string (Chromium's SwiftShader, Mesa's llvmpipe, lavapipe and softpipe, Windows' Basic Render Driver). */
+const SOFTWARE = /swiftshader|llvmpipe|lavapipe|softpipe|software|basic render/i;
+/** The longest wait for the worker's answer; no answer leaves the flat mark. */
+const PROBE_CEILING = 3000;
+
+type Probe = 'hardware' | 'software' | 'none';
+
+/**
+ * The probe itself, written to run in a worker or on the page. Chromium marks its fallback rasteriser as a major
+ * performance caveat (no context with `failIfMajorPerformanceCaveat`); a forced one (`--use-angle=swiftshader`) only shows
+ * in the renderer string. `tell` (the worker) tells a caveat from no context at all with a second, plain context, so
+ * "none" (a worker that can't make WebGL2 on an OffscreenCanvas, as Safari 16) can be asked again on the page; the page
+ * never makes that second context, which on SwiftShader would block it. Self-contained: it is stringified into the worker.
+ */
+function probe(make: () => HTMLCanvasElement | OffscreenCanvas, software: string, tell: boolean): Probe {
   try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    return !!gl;
+    const gl = make().getContext('webgl2', { failIfMajorPerformanceCaveat: true }) as WebGL2RenderingContext | null;
+    if (!gl) {
+      const plain = tell ? (make().getContext('webgl2') as WebGL2RenderingContext | null) : null;
+      plain?.getExtension('WEBGL_lose_context')?.loseContext();
+      return plain ? 'software' : 'none';
+    }
+    const info = gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '');
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    return new RegExp(software, 'i').test(renderer) ? 'software' : 'hardware';
   } catch {
-    return false;
+    return 'none';
   }
+}
+
+/** The probe on the page: a hardware context or nothing. */
+const onPage = () => probe(() => document.createElement('canvas'), SOFTWARE.source, false) === 'hardware';
+
+/**
+ * A real, hardware WebGL2 context can be made (a blocklisted GPU has the global and no context). A software renderer
+ * counts as none (§3.2): it draws the reveal on the CPU, on the main thread, for seconds (PageSpeed's GPU-less servers,
+ * a visitor without a GPU driver), so the flat mark stays. The probe runs in a worker on an OffscreenCanvas: the first
+ * context on SwiftShader blocks its thread for 0.5–2 s while the rasteriser starts. Where the worker can't answer (no
+ * OffscreenCanvas or Worker, a worker the page's CSP refuses, no WebGL2 in a worker) it runs on the page; a worker that
+ * never answers leaves the flat mark. Run only after the waits.
+ */
+function webgl2(): Promise<boolean> {
+  if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') return Promise.resolve(onPage());
+  return new Promise((resolve) => {
+    let url = '',
+      w: Worker | null = null,
+      timer = 0,
+      over = false;
+    const done = (ok: () => boolean) => {
+      if (over) return;
+      over = true;
+      clearTimeout(timer);
+      w?.terminate();
+      if (url) URL.revokeObjectURL(url);
+      resolve(ok());
+    };
+    try {
+      const src = `const probe=${probe.toString()};postMessage(probe(()=>new OffscreenCanvas(1,1),${JSON.stringify(SOFTWARE.source)},true))`;
+      url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+      w = new Worker(url);
+      w.onmessage = (e: MessageEvent<Probe>) => done(() => (e.data === 'none' ? onPage() : e.data === 'hardware'));
+      w.onerror = () => done(onPage);
+      timer = window.setTimeout(() => done(() => false), PROBE_CEILING);
+    } catch {
+      done(onPage);
+    }
+  });
 }
 
 /** Resolves on `abort` too, so every wait ends when the hero is disposed. */
@@ -114,7 +173,7 @@ const hydrated = (signal?: AbortSignal) =>
 
 /**
  * Loads and starts the reveal in `host` (§3.2, §7.1). Resolves to `null`, leaving the flat mark, under reduced motion,
- * without WebGL2, in the phone flat mode, when a chunk is rejected (the soft-failure path has then run), when the
+ * without hardware WebGL2, in the phone flat mode, when a chunk is rejected (the soft-failure path has then run), when the
  * reveal throws as it starts (its canvas removed), or when `signal` aborts first. On the reveal's first frame its canvas fades in over the flat mark, in the same box.
  */
 export async function loadHero(host: HTMLElement, { signal, reduced, loadChunk, ease, onLost }: HeroLoadDeps): Promise<Reveal | null> {
@@ -122,7 +181,7 @@ export async function loadHero(host: HTMLElement, { signal, reduced, loadChunk, 
   await loaded(signal);
   await idleOrIntent(signal);
   await hydrated(signal);
-  if (signal?.aborted || !webgl2()) return null;
+  if (signal?.aborted || !(await webgl2()) || signal?.aborted) return null;
   let mods: [RevealModule, GlyphsModule];
   try {
     mods = await Promise.all([loadChunk<RevealModule>('hero-three'), loadChunk<GlyphsModule>('glyphs')]);

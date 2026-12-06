@@ -1,5 +1,5 @@
 import type { CDPSession, Page } from '@playwright/test';
-import { test, expect } from './fixtures';
+import { test, expect, hardwareGL } from './fixtures';
 import { REF, drive, engineOn, needRef, settled, steady, watchConsole } from './lib';
 import { capture, decode, hp, isDark, luma, phoneFlat, type Clip } from './pixels';
 import { site } from '@/content/site';
@@ -394,6 +394,114 @@ test('no WebGL2: the flat mark stays, no errors @d1440', async ({ page }) => {
   await expect(page.locator(CANVAS)).toHaveCount(0);
   await expect(page.locator(`${MARK} svg.flat`)).toBeVisible();
   expect(errors()).toEqual([]);
+});
+
+/**
+ * A software renderer counts as no WebGL2 (§3.2): PageSpeed's GPU-less servers drew the reveal on SwiftShader, on the
+ * main thread, for seconds of blocking time. Both of the gate's signals, each alone: Chromium's performance caveat (its
+ * fallback rasteriser), and the renderer string (a forced SwiftShader, Mesa's llvmpipe). Installed after the fixtures'
+ * hardware spoof, so these win.
+ */
+for (const via of ['caveat', 'renderer'] as const)
+  test(`a software renderer (${via}): the flat mark stays, nothing of the reveal loads @d1440 @t390`, async ({ page }) => {
+    const errors = watchConsole(page);
+    const requested = heroThree(page);
+    const font: string[] = [];
+    page.on('request', (r) => void (/JetBrainsMono/.test(r.url()) && font.push(r.url())));
+    await page.addInitScript((v) => {
+      if (v === 'caveat') {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, kind: string, attrs?: unknown) {
+          if (/webgl/.test(kind) && (attrs as { failIfMajorPerformanceCaveat?: boolean } | undefined)?.failIfMajorPerformanceCaveat) return null;
+          return (get as (...a: unknown[]) => unknown).call(this, kind, attrs);
+        } as typeof get;
+        return;
+      }
+      const P = WebGL2RenderingContext.prototype;
+      const ext = P.getExtension,
+        param = P.getParameter;
+      const INFO = { UNMASKED_VENDOR_WEBGL: 0x9245, UNMASKED_RENDERER_WEBGL: 0x9246 };
+      P.getExtension = function (this: WebGL2RenderingContext, name: string) {
+        return name === 'WEBGL_debug_renderer_info' ? INFO : (ext as (n: string) => unknown).call(this, name);
+      } as typeof ext;
+      P.getParameter = function (this: WebGL2RenderingContext, p: number) {
+        return p === 0x9246 ? 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)' : param.call(this, p);
+      } as typeof param;
+    }, via);
+    await page.goto('/?loop=0');
+    await engineOn(page);
+    await intent(page);
+    await pastTrigger(page);
+    expect(requested(), 'hero-three requests').toEqual([]);
+    expect(font, 'code font requests').toEqual([]);
+    await expect(page.locator(CANVAS)).toHaveCount(0);
+    await expect(page.locator(`${MARK} svg.flat`)).toBeVisible();
+    expect(errors()).toEqual([]);
+  });
+
+/**
+ * The same gate on a real software rasteriser, end to end: a Chromium of its own on SwiftShader, without the fixtures'
+ * hardware spoof, so the probe runs in its worker as on PageSpeed. The probe's context start (0.5–2 s on SwiftShader)
+ * stays off the page's main thread: no long task near it after `load`.
+ */
+test('a real SwiftShader browser: the worker probe keeps the flat mark and the main thread free @d1440', async ({ playwright, baseURL }) => {
+  const browser = await playwright.chromium.launch({ channel: 'chromium', args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.route('**/api.emailjs.com/**', (r) => r.abort());
+    const requested = heroThree(page);
+    await page.addInitScript(() => {
+      const w = window as unknown as { __long: { t: number; d: number }[] };
+      w.__long = [];
+      new PerformanceObserver((l) => l.getEntries().forEach((e) => w.__long.push({ t: e.startTime, d: e.duration }))).observe({
+        type: 'longtask',
+        buffered: true,
+      });
+    });
+    await page.goto(`${baseURL}/?loop=0`);
+    await engineOn(page);
+    const load = await page.evaluate(() => new Promise<number>((r) => (document.readyState === 'complete' ? r(performance.now()) : addEventListener('load', () => r(performance.now())))));
+    await intent(page);
+    await pastTrigger(page);
+    expect(await page.evaluate(() => typeof OffscreenCanvas), 'the worker path runs').toBe('function');
+    expect(requested(), 'hero-three requests').toEqual([]);
+    await expect(page.locator(CANVAS)).toHaveCount(0);
+    await expect(page.locator(`${MARK} svg.flat`)).toBeVisible();
+    const long = await page.evaluate(() => (window as unknown as { __long: { t: number; d: number }[] }).__long);
+    expect(long.filter((l) => l.t + l.d > load && l.d > 400), 'long tasks over 400 ms after load').toEqual([]);
+  } finally {
+    await browser.close();
+  }
+});
+
+/**
+ * A page whose CSP refuses the probe's blob worker (a `worker-src` without `blob:`) asks on the page instead, so a GPU
+ * still gets the reveal. A browser of its own, with the hardware spoof but OffscreenCanvas kept, so the worker is tried.
+ */
+test("a CSP that refuses the probe's worker: the page probe runs and the reveal shows @d1440", async ({ playwright, baseURL }) => {
+  const browser = await playwright.chromium.launch({ channel: 'chromium' });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    await page.route('**/api.emailjs.com/**', (r) => r.abort());
+    const refused: string[] = [];
+    page.on('console', (m) => /worker-src|Content Security Policy/i.test(m.text()) && refused.push(m.text()));
+    await page.route(
+      (u) => u.pathname === '/',
+      async (route) => {
+        const res = await route.fetch();
+        await route.fulfill({ response: res, headers: { ...res.headers(), 'content-security-policy': "worker-src 'none'" } });
+      },
+    );
+    await page.addInitScript(hardwareGL, true);
+    await page.goto(`${baseURL}/?loop=0`);
+    await engineOn(page);
+    await intent(page);
+    await page.locator(`${CANVAS}.in`).waitFor({ state: 'visible', timeout: 20_000 });
+    expect(await page.evaluate(() => typeof OffscreenCanvas), 'the worker was tried').toBe('function');
+    expect(refused.length, 'the CSP refused the worker').toBeGreaterThan(0);
+  } finally {
+    await browser.close();
+  }
 });
 
 test('the renderer throws at start: no canvas, the flat mark stays, nothing unhandled @d1440', async ({ page }) => {

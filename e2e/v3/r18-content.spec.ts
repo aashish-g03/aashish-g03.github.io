@@ -73,11 +73,11 @@ test('phone award thumbnails: the football crop keeps its words whole, the certi
     }),
   );
   if (!phone) {
-    expect(fb.src).toMatch(/award-football-thumb(@2x)?\.webp$/);
+    expect(fb.src).toMatch(/award-football-thumb(@2x|-\d+w)?\.webp$/);
     expect(hr.fit).toBe('cover');
     return;
   }
-  expect(fb.src).toMatch(/award-football-phone(@2x)?\.webp$/);
+  expect(fb.src).toMatch(/award-football-phone(@2x|-\d+w)?\.webp$/);
   expect(fb.fit).toBe('cover');
   // Cover, centred across, anchored at the top: the crop's columns and rows that show, in the crop's own 498 × 1320
   // pixels (natural sizes are density-scaled under a w-descriptor srcset). The words sit in rows ~300–520.
