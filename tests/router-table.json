@@ -1,0 +1,361 @@
+{
+ "note": "R11 router table (§7.11.1). 45 rows from qa-e/router-table.json (Kimi first changed), the nine §7.11.1 rows, and two place-word rows. A row changes only with the lead's written approval.",
+ "rows": [
+  {
+   "q": "tell me more about Handoff Graph",
+   "want": "projects/handoff-graph",
+   "kind": "overview"
+  },
+  {
+   "q": "tell me more about crewmate",
+   "want": "projects/crewmate",
+   "kind": "overview"
+  },
+  {
+   "q": "tell me more about spark-lakehouse-etl",
+   "want": "projects/spark-lakehouse-etl",
+   "kind": "overview"
+  },
+  {
+   "q": "tell me more about Projects board",
+   "want": "projects/board",
+   "kind": "overview"
+  },
+  {
+   "q": "tell me more about Leena AI Forge",
+   "want": "experience/forge",
+   "kind": "overview"
+  },
+  {
+   "q": "tell me more about Leena work log",
+   "want": "experience/worklog",
+   "kind": "overview"
+  },
+  {
+   "q": "how does handoff decide who gets an issue?",
+   "want": "projects/handoff-graph",
+   "kind": "overview"
+  },
+  {
+   "q": "what is falkordb doing in your project",
+   "want": "projects/handoff-graph",
+   "kind": "overview"
+  },
+  {
+   "q": "does crewmate work with gemini?",
+   "want": "projects/crewmate",
+   "kind": "answered"
+  },
+  {
+   "q": "how do codex and gemini run in the background",
+   "want": "projects/crewmate",
+   "kind": "fact"
+  },
+  {
+   "q": "what does the spark pipeline do with bad records",
+   "want": "projects/spark-lakehouse-etl",
+   "kind": "overview"
+  },
+  {
+   "q": "is Resume Forge open source?",
+   "want": "projects/resume-forge",
+   "kind": "answered"
+  },
+  {
+   "q": "what did you build on Forge?",
+   "want": "experience/forge",
+   "kind": "overview"
+  },
+  {
+   "q": "how do outside agents connect over MCP and A2A?",
+   "want": "experience/forge",
+   "kind": "fact"
+  },
+  {
+   "q": "how do you test agents?",
+   "want": "experience/evals",
+   "kind": "overview"
+  },
+  {
+   "q": "tell me about the evals framework",
+   "want": "experience/evals",
+   "kind": "overview"
+  },
+  {
+   "q": "what was the streaming work",
+   "want": "experience/streaming",
+   "kind": "overview"
+  },
+  {
+   "q": "have you built voice agents?",
+   "want": "experience/voice",
+   "kind": "overview"
+  },
+  {
+   "q": "how accurate is the resume matching",
+   "want": "experience/matching",
+   "kind": "fact",
+   "first": "85% agreement with recruiters' own picks"
+  },
+  {
+   "q": "how did you make the APIs faster on the backend",
+   "want": "experience/backend",
+   "kind": "overview"
+  },
+  {
+   "q": "what was the debugging agent",
+   "want": "experience/debugging",
+   "kind": "overview"
+  },
+  {
+   "q": "tell me about the form builder",
+   "want": "experience/forms",
+   "kind": "overview"
+  },
+  {
+   "q": "what was digisigns",
+   "want": "experience/digisigns",
+   "kind": "overview"
+  },
+  {
+   "q": "What have you built?",
+   "want": "projects",
+   "kind": "topic"
+  },
+  {
+   "q": "what did you build at Leena?",
+   "want": "experience/forge",
+   "kind": "overview"
+  },
+  {
+   "q": "Where do you work?",
+   "want": "experience",
+   "kind": "topic"
+  },
+  {
+   "q": "Have you written about any of it?",
+   "want": "writing",
+   "kind": "topic"
+  },
+  {
+   "q": "did you write a post about handoff?",
+   "want": "writing",
+   "kind": "topic"
+  },
+  {
+   "q": "can I hire you?",
+   "want": "human",
+   "kind": "human"
+  },
+  {
+   "q": "How do I reach you?",
+   "want": "contact",
+   "kind": "topic"
+  },
+  {
+   "q": "Anything you've won?",
+   "want": "awards",
+   "kind": "topic"
+  },
+  {
+   "q": "does crewmate work with gemini?",
+   "want": "projects/crewmate",
+   "kind": "answered",
+   "first": "Yes: Gemini runs through agy"
+  },
+  {
+   "q": "does crewmate support kimi?",
+   "want": "projects/crewmate",
+   "kind": "fact",
+   "first": "crewmate runs Codex and Gemini"
+  },
+  {
+   "q": "is crewmate open source?",
+   "want": "projects/crewmate",
+   "kind": "answered",
+   "first": "Yes: it is public on GitHub"
+  },
+  {
+   "q": "can crewmate edit my files?",
+   "want": "projects/crewmate",
+   "kind": "fact",
+   "first": "Read-only by default"
+  },
+  {
+   "q": "how well does handoff graph work?",
+   "want": "projects/handoff-graph",
+   "kind": "fact",
+   "first": "With graph memory it routed 74.3%"
+  },
+  {
+   "q": "is Resume Forge open source?",
+   "want": "projects/resume-forge",
+   "kind": "answered",
+   "first": "Not yet"
+  },
+  {
+   "q": "does spark-lakehouse-etl have tests?",
+   "want": "projects/spark-lakehouse-etl",
+   "kind": "answered",
+   "first": "Yes: the code has 26 tests"
+  },
+  {
+   "q": "did you build the MCP tools on Forge?",
+   "want": "experience/forge",
+   "kind": "answered",
+   "first": "Yes: I built the agent-to-agent layer"
+  },
+  {
+   "q": "how do codex and gemini run in the background",
+   "want": "projects/crewmate",
+   "kind": "fact"
+  },
+  {
+   "q": "do you like football?",
+   "want": "human",
+   "kind": "human"
+  },
+  {
+   "q": "are you open to relocation",
+   "want": "human",
+   "kind": "human"
+  },
+  {
+   "q": "is the site open source",
+   "want": "human",
+   "kind": "human"
+  },
+  {
+   "q": "what did you ship last",
+   "want": "human",
+   "kind": "human"
+  },
+  {
+   "q": "what is your favourite food",
+   "want": "human",
+   "kind": "human"
+  },
+  {
+   "q": "Can Gemini cook dinner?",
+   "want": "projects/crewmate",
+   "kind": "related",
+   "first": "I haven't written about that exactly",
+   "notFirst": [
+    "Yes"
+   ]
+  },
+  {
+   "q": "Does spark have zero tests?",
+   "want": "projects/spark-lakehouse-etl",
+   "kind": "related",
+   "notFirst": [
+    "Yes"
+   ],
+   "contains": "26 tests"
+  },
+  {
+   "q": "Does crewmate require a daemon?",
+   "want": "projects/crewmate",
+   "kind": "related",
+   "notFirst": [
+    "Yes"
+   ],
+   "contains": "no daemon"
+  },
+  {
+   "q": "Is crewmate not open source?",
+   "want": "projects/crewmate",
+   "kind": "related",
+   "notFirst": [
+    "Yes",
+    "No"
+   ]
+  },
+  {
+   "q": "Doesn't Handoff Graph beat VS Code's classifier?",
+   "want": "projects/handoff-graph",
+   "kind": "related",
+   "notFirst": [
+    "Yes"
+   ]
+  },
+  {
+   "q": "Compare crewmate and Handoff Graph",
+   "want": "projects",
+   "kind": "topic",
+   "contains": "Four projects: Handoff Graph, crewmate, spark-lakehouse-etl and Resume Forge."
+  },
+  {
+   "q": "Did you build Forge and crewmate?",
+   "want": "projects",
+   "kind": "topic",
+   "notFirst": [
+    "Yes"
+   ]
+  },
+  {
+   "q": "What's the weather in Delhi?",
+   "want": "human",
+   "kind": "human"
+  },
+  {
+   "q": "Who won the football world cup?",
+   "want": "awards",
+   "kind": "topic",
+   "notFirst": [
+    "Yes"
+   ]
+  },
+  {
+   "q": "where are you based?",
+   "want": "home",
+   "kind": "topic",
+   "answerKey": "about"
+  },
+  {
+   "q": "where do you live, Delhi?",
+   "want": "home",
+   "kind": "topic",
+   "answerKey": "about"
+  },
+  {
+   "q": "Is Resume Forge available?",
+   "want": "projects/resume-forge",
+   "kind": "answered",
+   "first": "Not yet"
+  },
+  {
+   "q": "Is crewmate read only?",
+   "want": "projects/crewmate",
+   "kind": "fact",
+   "first": "Read-only by default"
+  },
+  {
+   "q": "Can crewmate write files?",
+   "want": "projects/crewmate",
+   "kind": "fact",
+   "first": "Read-only by default"
+  },
+  {
+   "q": "Tell me about the no-code form builder",
+   "want": "experience/forms",
+   "kind": "overview"
+  },
+  {
+   "q": "Is crewmate's repo public?",
+   "want": "projects/crewmate",
+   "kind": "fact",
+   "first": "It is public on GitHub"
+  },
+  {
+   "q": "Tell me about Résumé Forge",
+   "want": "projects/resume-forge",
+   "kind": "overview"
+  },
+  {
+   "q": "What's the projects board?",
+   "want": "projects/board",
+   "kind": "overview"
+  }
+ ]
+}

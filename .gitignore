@@ -48,3 +48,22 @@ app.*.map.json
 .vscode/settings.json
 ios/Runner.xcodeproj/project.pbxproj
 pubspec.lock
+
+# Next.js / tooling
+node_modules/
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+test-results/
+playwright-report/
+.lighthouseci/
+.superpowers/
+
+# v3 build artifacts and release evidence
+public/_v3/
+out-test/
+.evidence/
+
+# Planning docs, specs, mockups and QA logs stay on this Mac, never in the public repo (owner, Dec 6)
+docs/superpowers/

@@ -1,0 +1,150 @@
+// Exports the media the v3 pages use (§8.10) from the frozen mockup's media/ to public/media/: each image as WebP at
+// 1× (≤ 800 px wide) and @2x (≤ 1600 px wide); the crewmate GIFs copied as they are, with their poster stills and a
+// last-frame still taken from the trimmed copy (the pause control's frame). Tools: sips and cwebp (Homebrew), ffmpeg for the last frames.
+// No whole-page screenshots; never debugging-console.png.
+import { execFileSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+
+const SRC = 'docs/superpowers/mockup-v3/media';
+const OUT = 'public/media';
+
+const IMAGES = [
+  'handoff-route-16x10.webp',
+  'handoff-route.jpg',
+  'handoff-video-16x10.webp',
+  'handoff-cover.webp',
+  'crewmate-architecture.png',
+  'crewmate-lock-race.png',
+  'crewmate-ask-poster.webp',
+  'crewmate-critique-brief-poster.webp',
+  'forge-launch-16x10.webp',
+  'forge-launch.jpg',
+  'hackerrank-orchestrate-cert.webp',
+  'award-football-thumb.webp',
+  'award-football-trophy.webp',
+  // Straightened from the desk photo by scripts/warp-award.py (award-photo-brief.md); was a tilted crop, -cert.webp.
+  'award-customer-obsessed-straight.png',
+];
+/** The projects list's face thumbnails (§7.13.2): shown at 96–120 px, exported at 240 px (2× the widest) as `<name>-thumb.webp`. */
+const THUMBS = ['crewmate-critique-brief-poster.webp'];
+const THUMB_W = 240;
+const GIFS = ['crewmate-critique-brief', 'crewmate-ask'];
+const COPY = ['plate-sand-fine.png']; // the composer's grain tile: kept as PNG (multiply blend, 64 px)
+/**
+ * Crops of a source screenshot, exported at the source's own pixels as the 1× and @2x pair (U73 k): Home's handoff panel
+ * shows the demo's result, "Route to @connor4312" and "@connor4312 leads by 0.79", above the five candidate rows
+ * (owner, Dec 6, batch F F7 option b, "norm636"): x 18 to 654, y 126 to 1002, whole from the heading's first letter to its
+ * last; the rows' text renders 11.4 px at 360 and 12.6 at 390 (the owner's exception to the 12 px floor), the result
+ * line 13.3 and 14.6. [x, y, width, height] in source pixels.
+ */
+const CROPS = [
+  { src: 'handoff-route.jpg', out: 'handoff-route-list', rect: [18, 126, 636, 876] },
+  // The football award's phone thumbnail (A2b, uiux; F1, coord, batch D): the final's words, from the original photo, so
+  // its cover fit keeps "Leena United", "AISensy United", "1 0" and "FULL TIME" whole (only the crests are clipped). It
+  // starts just under the monitor's black bezel (the crowd's top row), so none of the bezel shows. One size (batch D,
+  // rbatchc M-4): the crop is already the source's own pixels (498 px for a 128 px slot, ~3.9×), so an @2x would be the
+  // same file twice.
+  { src: 'award-cand/fc5.jpg', out: 'award-football-phone', rect: [357, 402, 498, 1018], one: true },
+];
+
+/** The true pixel width of every exported WebP, for `Img`'s width-descriptor srcset (§3.2). Keys are /media/ paths. */
+const WIDTHS = 'src/components/media/widths.json';
+
+const run = (cmd, args) => execFileSync(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+const width = (file) => Number(/pixelWidth: (\d+)/.exec(execFileSync('sips', ['-g', 'pixelWidth', file]).toString())[1]);
+
+function writeWidths() {
+  const walk = (dir) =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
+  const map = Object.fromEntries(
+    walk(OUT)
+      .filter((f) => f.endsWith('.webp'))
+      .sort()
+      .map((f) => ['/media/' + f.slice(OUT.length + 1), width(f)]),
+  );
+  writeFileSync(WIDTHS, JSON.stringify(map, null, 2) + '\n');
+  console.log(`media: widths for ${Object.keys(map).length} WebP files in ${WIDTHS}`);
+}
+
+// `--widths`: only rewrite the widths map from public/media (no re-export).
+if (process.argv.includes('--widths')) {
+  writeWidths();
+  process.exit(0);
+}
+
+const tmp = mkdtempSync(join(tmpdir(), 'v3-media-'));
+const thumbs = () => {
+  for (const f of THUMBS) webp(join(SRC, f), join(OUT, f.replace(/\.(webp|png|jpe?g)$/i, '-thumb.webp')), THUMB_W);
+};
+
+/** Each crop as `<out>.webp` and `<out>@2x.webp` (only the 1× when `one`) at the source's pixels (sips crops from the centre, so offset first). */
+const crops = () => {
+  for (const c of CROPS) {
+    const [x, y, w, h] = c.rect;
+    const png = join(tmp, 'crop.png');
+    run('sips', ['-s', 'format', 'png', join(SRC, c.src), '--out', png]);
+    run('sips', ['--cropOffset', String(y), String(x), '--cropToHeightWidth', String(h), String(w), png]);
+    mkdirSync(OUT, { recursive: true });
+    for (const f of c.one ? [`${c.out}.webp`] : [`${c.out}.webp`, `${c.out}@2x.webp`]) run('cwebp', ['-quiet', '-q', '86', '-m', '6', png, '-o', join(OUT, f)]);
+  }
+};
+
+// `--crops`: only the crops, then the widths map.
+if (process.argv.includes('--crops')) {
+  crops();
+  rmSync(tmp, { recursive: true, force: true });
+  writeWidths();
+  process.exit(0);
+}
+
+// `--thumbs`: only the list thumbnails, then the widths map.
+if (process.argv.includes('--thumbs')) {
+  thumbs();
+  rmSync(tmp, { recursive: true, force: true });
+  writeWidths();
+  process.exit(0);
+}
+
+/** One WebP at a capped width, through a PNG so sips can resize any source format. */
+function webp(src, out, maxW) {
+  const png = join(tmp, 'x.png');
+  run('sips', ['-s', 'format', 'png', src, '--out', png]);
+  if (width(png) > maxW) run('sips', ['--resampleWidth', String(maxW), png]);
+  mkdirSync(dirname(out), { recursive: true });
+  run('cwebp', ['-quiet', '-q', '80', '-m', '6', png, '-o', out]);
+}
+
+// `--only=<file>`: one of IMAGES, then the widths map (the rest are left as they are).
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+for (const f of only ? IMAGES.filter((x) => x === only) : IMAGES) {
+  const src = join(SRC, f);
+  const base = join(OUT, f.replace(/\.(webp|png|jpe?g)$/i, ''));
+  webp(src, `${base}.webp`, 800);
+  webp(src, `${base}@2x.webp`, 1600);
+}
+
+if (only) {
+  rmSync(tmp, { recursive: true, force: true });
+  writeWidths();
+  process.exit(0);
+}
+thumbs();
+crops();
+
+for (const g of GIFS) {
+  mkdirSync(OUT, { recursive: true });
+  copyFileSync(join(SRC, `${g}.gif`), join(OUT, `${g}.gif`));
+  copyFileSync(join(SRC, `${g}-trim.gif`), join(OUT, `${g}-trim.gif`));
+  const last = join(tmp, `${g}-last.png`);
+  // The trimmed copy ends on the finished run; the full GIF's last frame is an empty terminal (§7.9 forbids showing one).
+  run('ffmpeg', ['-y', '-loglevel', 'error', '-i', join(SRC, `${g}-trim.gif`), '-vf', 'reverse', '-frames:v', '1', last]);
+  run('cwebp', ['-quiet', '-q', '80', '-m', '6', last, '-o', join(OUT, `${g}-last.webp`)]);
+}
+
+for (const f of COPY) copyFileSync(join(SRC, f), join(OUT, f));
+
+rmSync(tmp, { recursive: true, force: true });
+writeWidths();
+console.log(`media: ${IMAGES.length} images at 1x and 2x, ${GIFS.length} GIFs with last frames, ${COPY.length} copied`);

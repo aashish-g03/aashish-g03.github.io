@@ -3,12 +3,15 @@ name: Build and Deploy
 on:
   push:
     branches: [main]
+  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: write
 
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-and-deploy:
@@ -16,19 +19,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: subosito/flutter-action@v2
+      - uses: actions/setup-node@v4
         with:
-          flutter-version: '3.24.0'
-          channel: 'stable'
+          node-version: 20
+          cache: npm
 
-      - run: flutter pub get
-      - run: flutter build web --release
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm test
+      - run: npm run build:all
+      - run: npm run e2e
+      - run: npm run denylist
+      - run: npm run gate:links
+      # Lighthouse runs and reports on CI but doesn't block the deploy (owner, Dec 6, PR #1): the runner has no GPU and
+      # draws the WebGL hero in software, so its timings aren't the site's. `npm run gate:lh` stays the gate locally, on AC.
+      - run: npm run gate:lh
+        continue-on-error: true
 
       - name: Deploy to deployment branch
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_branch: deployment
-          publish_dir: ./build/web
+          publish_dir: ./out
           force_orphan: true
+          enable_jekyll: false
           commit_message: 'deploy: built from ${{ github.sha }}'

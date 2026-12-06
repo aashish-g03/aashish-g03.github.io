@@ -1,0 +1,80 @@
+/*
+ * The one left edge (spec §5.1 "The left-edge spike", §13 Q10). Dormant: every rule is scoped under
+ * html[data-layout^=edge], and globals.css imports this file, but nothing sets that attribute. Task 30b set
+ * data-layout="edge-720" on <html>; the owner reverted to the mockup's centred column, where the composer is the chat
+ * column. Setting data-layout on <html> (edge-w or edge-720) turns it back on.
+ *
+ * - W = min(1080 px, main − 2 × gutter), centred in the main area; gutters 48 / 32 / 16 px.
+ * - Prose, headings and the agent line sit LEFT in W at a 720 px measure; panels, the takeover origin (the panel's
+ *   own rect), the award grid and the worklog span W; the section rule spans W from the same edge.
+ * - Question bubbles end on the measure's right edge. The sticky header's text starts on the block's edge.
+ * - Composer: data-layout=edge-w (W wide on the block) or data-layout=edge-720 (720 px on the block's left edge).
+ * - Topic spacing: data-gap=tight (80 / 56 px) against the default 96 / 72 px.
+ */
+html[data-layout^='edge'] {
+  --gut: 48px;
+  --w: min(1080px, calc(100vw - var(--side) - 2 * var(--gut)));
+  --measure: min(720px, var(--w));
+  /* The default's two widths both become W: the column holds the block, and the panel slot's break-out offset is 0. */
+  --col: var(--w);
+  --slot: var(--w);
+}
+@media (max-width: 1023px) {
+  html[data-layout^='edge'] {
+    --gut: 32px;
+  }
+}
+@media (max-width: 860px) {
+  html[data-layout^='edge'] {
+    --gut: 16px;
+  }
+}
+
+/* The prose measure, on the block's left edge (Home, and the page lines of /projects/ and /contact/). */
+html[data-layout^='edge'] .sech,
+html[data-layout^='edge'] .agent,
+html[data-layout^='edge'] .page-h,
+html[data-layout^='edge'] .page-line {
+  max-width: var(--measure);
+}
+html[data-layout^='edge'] .msg.you {
+  margin-right: calc(100% - var(--measure));
+}
+
+/* The sticky header's text on the block's edge. */
+html[data-layout^='edge'] .secbar,
+html[data-layout^='edge'] .secbar:has(> span[data-on]) {
+  padding-left: calc((100vw - var(--side) - var(--w)) / 2);
+}
+
+/* edge-720: the composer is the measure wide, on the block's left edge; the ground fade still spans the main area. */
+html[data-layout='edge-720'] .composer {
+  width: var(--measure);
+}
+@media (min-width: 861px) {
+  html[data-layout='edge-720'] .composer::after {
+    right: calc(var(--measure) - var(--w) - (100vw - var(--side) - var(--w)) / 2);
+  }
+}
+
+/* /experience/ has no prose column: its list and frame start at the main area's 32 px padding (.exp-main), so the
+   composer's left edge is that page's content edge, and the ground fade still spans the main area. */
+@media (min-width: 861px) {
+  html[data-layout='edge-720'] .composer[data-route='experience'] {
+    left: calc(var(--side) + 32px);
+  }
+  html[data-layout='edge-720'] .composer[data-route='experience']::after {
+    left: -32px;
+    right: calc(var(--measure) + 32px + var(--side) - 100vw);
+  }
+}
+
+/* The tighter topic spacing. */
+html[data-layout^='edge'][data-gap='tight'] .secrule:not(.bare) {
+  margin-top: 80px;
+}
+@media (max-width: 860px) {
+  html[data-layout^='edge'][data-gap='tight'] .secrule:not(.bare) {
+    margin-top: 56px;
+  }
+}
