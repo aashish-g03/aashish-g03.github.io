@@ -1252,6 +1252,9 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
     const compileTo = (target: T.WebGLRenderTarget | null, s: T.Object3D, cam: T.Camera, lit?: T.Scene) => {
       renderer.setRenderTarget(target);
       const p = renderer.compileAsync(s, cam, lit);
+      // compileAsync only polls the programs' completion status, which sends nothing to the GPU: without a flush the
+      // compiles can wait for an unrelated one (~1.1 s at 1440 on a DPR 1 screen once the canvas had alpha, U106)
+      renderer.getContext().flush();
       renderer.setRenderTarget(null);
       return p;
     };
