@@ -143,17 +143,46 @@ const loaded = (signal?: AbortSignal) =>
     return () => removeEventListener('load', done);
   });
 
+/** The code texture's face (§6.2: JetBrains Mono 700, only inside the reveal's canvas): no @font-face or preload on the page. */
+const CODE_FONT = { family: 'v3 code', url: '/fonts/JetBrainsMono-700.woff2', weight: '700' };
+
+/**
+ * Loads the code face with the FontFace API, started beside the reveal's chunks once the probe has passed, so its fetch
+ * runs in parallel with theirs (never on the flat path). If it fails, the site's mono (IBM Plex Mono 500, the family
+ * next/font registered) draws the code instead, silently. Never rejects. Resolves to the canvas font.
+ */
+async function codeFont(): Promise<string> {
+  try {
+    const face = new FontFace(CODE_FONT.family, `url(${CODE_FONT.url}) format('woff2')`, { weight: CODE_FONT.weight, display: 'swap' });
+    document.fonts.add(await face.load());
+    return `${CODE_FONT.weight} 160px "${CODE_FONT.family}"`;
+  } catch {
+    const plex = getComputedStyle(document.body).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace';
+    await document.fonts?.load(`500 160px ${plex}`).catch(() => {});
+    return `500 160px ${plex}`;
+  }
+}
+
 const INTENT = ['pointermove', 'pointerdown', 'wheel', 'touchstart', 'scroll'] as const;
 
 /** An idle callback or the first pointer or scroll intent, whichever is first (§3.2). */
 const idleOrIntent = (signal?: AbortSignal) =>
   until(signal, (done) => {
     const ric = typeof requestIdleCallback === 'function';
+    // No idle callback (WebKit): the next frame, then a macrotask after it, so `load`'s own work and the first paint
+    // after it are done; the 200 ms timer only for a hidden tab, where frames never come.
+    let raf = 0,
+      next: ReturnType<typeof setTimeout> | undefined;
     const id = ric ? requestIdleCallback(done, { timeout: IDLE_CEILING }) : setTimeout(done, 200);
+    if (!ric) raf = requestAnimationFrame(() => (next = setTimeout(done, 0)));
     for (const t of INTENT) addEventListener(t, done, { once: true, passive: true, capture: true });
     return () => {
       if (ric) cancelIdleCallback(id as number);
-      else clearTimeout(id as ReturnType<typeof setTimeout>);
+      else {
+        clearTimeout(id as ReturnType<typeof setTimeout>);
+        cancelAnimationFrame(raf);
+        clearTimeout(next);
+      }
       for (const t of INTENT) removeEventListener(t, done, { capture: true });
     };
   });
@@ -182,6 +211,8 @@ export async function loadHero(host: HTMLElement, { signal, reduced, loadChunk, 
   await idleOrIntent(signal);
   await hydrated(signal);
   if (signal?.aborted || !(await webgl2()) || signal?.aborted) return null;
+  // The code face starts with the chunks, not after them: three fetches in parallel instead of in series.
+  const font = codeFont();
   let mods: [RevealModule, GlyphsModule];
   try {
     mods = await Promise.all([loadChunk<RevealModule>('hero-three'), loadChunk<GlyphsModule>('glyphs')]);
@@ -194,7 +225,7 @@ export async function loadHero(host: HTMLElement, { signal, reduced, loadChunk, 
   // fails (§3.2: the flat mark stays). Take the canvas back out, so nothing covers the flat mark.
   const had = new Set(host.querySelectorAll('canvas'));
   try {
-    const r = start(host, { ghost: GHOST, glyphs, ease, ...renderSettings() });
+    const r = start(host, { ghost: GHOST, glyphs, ease, font, ...renderSettings() });
     host.querySelector('canvas')?.addEventListener('webglcontextlost', onLost, { once: true, signal });
     return r;
   } catch {

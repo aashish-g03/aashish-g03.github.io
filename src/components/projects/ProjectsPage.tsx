@@ -13,7 +13,8 @@ export function ProjectsPage({ open }: { open?: ProjectSlug }) {
       <main id="content" tabIndex={-1}>
         <div className="col">
           <div data-lead-slot="" data-testid="lead-slot" />
-          <h1 className="page-h">Projects</h1>
+          {/* On a project's page its name is the <h1> (the detail's title, SEO T5a); "Projects" is the page's label there. */}
+          {open ? <p className="page-h">Projects</p> : <h1 className="page-h">Projects</h1>}
           <p className="page-line">These are the four I&apos;d show you.</p>
           <Board
             where={open ? 'slug' : 'projects'}

@@ -184,7 +184,7 @@ test.describe('JavaScript off', () => {
     for (const slug of SLUGS) {
       const row = page.getByTestId(`list-row-${slug}`);
       await expect(row).toBeVisible();
-      await expect(row).toHaveAttribute('href', `/projects/${slug}/`);
+      await expect(row.locator('a')).toHaveAttribute('href', `/projects/${slug}/`);
     }
     expect(await page.locator('[data-testid^=board-card-]').count()).toBe(0);
     for (const p of projects) {

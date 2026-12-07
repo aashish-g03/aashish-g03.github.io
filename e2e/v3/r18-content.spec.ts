@@ -42,9 +42,9 @@ test.describe('the export, with JavaScript off', () => {
   });
 });
 
-// G16 again (polish batch 6 U49, reverting the owner's 2026-11-29 one-height row): each award card keeps its own height,
-// ≤ 24 px blank under its link row, tops aligned on desktop.
-test('each award card keeps its own height, no hole under its last line, tops aligned on desktop @d1440 @t390', async ({ page }) => {
+// G16 (polish batch 6 U49): each award card keeps its own height, ≤ 24 px blank under its link row. The rows' order and
+// geometry are the next test's (owner, 2026-12-07: list rows replace the Dec 5 tops-aligned grid).
+test('each award card keeps its own height, no hole under its last line @d1440 @t390', async ({ page }) => {
   await page.goto('/#awards');
   await page.locator('.awards').scrollIntoViewIfNeeded();
   const g = await page.$$eval('.aw', (cards) =>
@@ -54,14 +54,49 @@ test('each award card keeps its own height, no hole under its last line, tops al
     }),
   );
   for (const c of g) expect(c.hole, `blank under the link row: ${g.map((x) => x.hole)}`).toBeLessThanOrEqual(24);
-  if (test.info().project.name === 'd1440') expect(new Set(g.map((c) => c.top)).size, `tops ${g.map((c) => c.top)}`).toBe(1);
+});
+
+// Owner, 2026-12-07 (the advisor's pick): from 600 px the awards are list rows, newest first, one under the other in the
+// column, each with its picture (804 × 549) left of its text, and Football's two links on one line; no sideways scroll.
+test('award rows: newest first, the picture left of the text, Football links on one line @d1440 @d1024 @t768', async ({ page }) => {
+  await page.goto('/#awards');
+  await page.locator('.awards').scrollIntoViewIfNeeded();
+  const rows = await page.$$eval('.aw', (cards) =>
+    cards.map((c) => {
+      const r = c.getBoundingClientRect();
+      const m = c.querySelector('.aw-m')!.getBoundingClientRect();
+      const t = c.querySelector('.aw-t')!.getBoundingClientRect();
+      return {
+        title: c.querySelector('.aw-t > b')!.textContent,
+        left: Math.round(r.left),
+        width: Math.round(r.width),
+        top: r.top,
+        bottom: r.bottom,
+        frame: { left: m.left - r.left, top: m.top - r.top, right: m.right, w: m.width, h: m.height },
+        textLeft: t.left,
+        links: [...c.querySelectorAll('.aw-l a')].map((a) => Math.round(a.getBoundingClientRect().top)),
+      };
+    }),
+  );
+  expect(rows.map((r) => r.title)).toEqual(['HackerRank Orchestrate', 'AWS Agentic AI Football Cup', 'We Are Customer Obsessed']);
+  expect(new Set(rows.map((r) => r.left)).size, `row lefts ${rows.map((r) => r.left)}`).toBe(1);
+  expect(new Set(rows.map((r) => r.width)).size, `row widths ${rows.map((r) => r.width)}`).toBe(1);
+  for (let i = 1; i < rows.length; i++) expect(rows[i].top, `row ${i} under row ${i - 1}`).toBeGreaterThanOrEqual(rows[i - 1].bottom);
+  for (const r of rows) {
+    expect(Math.abs(r.frame.left) + Math.abs(r.frame.top), `${r.title}: frame at the row's top left`).toBeLessThanOrEqual(1);
+    expect(Math.abs(r.frame.w / r.frame.h - 804 / 549), `${r.title}: frame ${r.frame.w} × ${r.frame.h}`).toBeLessThanOrEqual(0.02);
+    expect(r.textLeft, `${r.title}: text right of the picture`).toBeGreaterThanOrEqual(r.frame.right - 0.5);
+  }
+  expect(rows[1].links.length).toBe(2);
+  expect(new Set(rows[1].links).size, `Football's link tops ${rows[1].links}`).toBe(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
 });
 
 // A2b (uiux, coord-approved): on phones the football award shows its own tall crop, cover fit, with no word of the
 // scoreboard cut ("Leena United" to "AISensy United" span x 20–478 of the crop's 498), and the HackerRank certificate
 // shows whole (contain); desktop keeps the card's own picture.
 test('phone award thumbnails: the football crop keeps its words whole, the certificate shows whole @t390 @w320 @t768 @d1440', async ({ page }) => {
-  const phone = test.info().project.name !== 'd1440';
+  const phone = page.viewportSize()!.width < 600;
   await page.goto('/#awards');
   await page.locator('.awards').scrollIntoViewIfNeeded();
   await page.$$eval('.awards img', (is) => is.forEach((i) => ((i as HTMLImageElement).loading = 'eager')));
@@ -92,15 +127,14 @@ test('phone award thumbnails: the football crop keeps its words whole, the certi
   expect(hr.fit).toBe('contain');
 });
 
-// uiux Pass 15 (batch C 1): on desktop the certificate's frame is its siblings' height, so the three cards' text starts on
-// one line; the certificate still shows whole (contain, at least 8 px of the frame's black on every side).
+// uiux Pass 15 (batch C 1): on desktop the certificate's frame is its siblings' height (the rows' 804 × 549 box); the
+// certificate still shows whole (contain, at least 8 px of the frame's black on every side).
 test('desktop award frames are one height and the certificate shows whole inside its frame @d1440', async ({ page }) => {
   await page.goto('/#awards');
   await page.locator('.awards').scrollIntoViewIfNeeded();
   const f = await page.$$eval('.aw', (cards) =>
     cards.map((c) => {
       const m = c.querySelector('.aw-m')!.getBoundingClientRect();
-      const t = c.querySelector('.aw-t')!.getBoundingClientRect();
       const i = c.querySelector<HTMLImageElement>('.aw-m img')!;
       const s = getComputedStyle(i);
       const r = i.getBoundingClientRect();
@@ -113,38 +147,72 @@ test('desktop award frames are one height and the certificate shows whole inside
         ph = 609 * k;
       return {
         h: Math.round(m.height),
-        text: Math.round(t.top),
         fit: s.objectFit,
         margins: [r.left + pad + (cw - pw) / 2 - m.left, r.top + pad + (ch - ph) / 2 - m.top, m.right - (r.left + pad + (cw + pw) / 2), m.bottom - (r.top + pad + (ch + ph) / 2)].map((x) => Math.round(x * 10) / 10),
       };
     }),
   );
   expect(new Set(f.map((x) => x.h)).size, `frame heights ${f.map((x) => x.h)}`).toBe(1);
-  expect(new Set(f.map((x) => x.text)).size, `text tops ${f.map((x) => x.text)}`).toBe(1);
   const cert = f[2];
   expect(cert.fit).toBe('contain');
   for (const m of cert.margins) expect(m, `certificate margins ${cert.margins}`).toBeGreaterThanOrEqual(7.5);
 });
 
-// uiux Pass 19 pick (b) (batch E item 1): at 360 px and under the football's frame is the picture's own height (128 × 262),
-// top-aligned on the card's paper, so no black field stands above the picture; the crop's words stay whole.
-test('at 360 and 320 the football frame is the picture, top-aligned, no black field @w320', async ({ page }) => {
-  for (const w of [320, 360]) {
+// P1 (owner, 2026-12-07; was uiux Pass 19 pick (b), 360 px and under): at every phone width the football's and the
+// HackerRank certificate's frames are their pictures' own heights (128 × 262; 128 × ~88, the certificate's 800 × 548),
+// top-aligned on the card's paper, so no black field stands above or below a picture; the football crop's words stay
+// whole. A card's links follow its text, so any paper a tall thumbnail leaves sits under the links (the card is then
+// the frame's height), never between the text and its links. Nothing scrolls sideways. 599 is the widest phone width.
+test('at every phone width the football and certificate frames are their pictures, top-aligned, no black field @w320', async ({ page }) => {
+  for (const w of [320, 360, 390, 430, 480, 599]) {
     await page.setViewportSize({ width: w, height: 640 });
     await page.goto('/#awards');
     await page.locator('.awards').scrollIntoViewIfNeeded();
     await page.$$eval('.awards img', (is) => is.forEach((i) => ((i as HTMLImageElement).loading = 'eager')));
     await page.waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.awards img')].every((i) => i.complete && i.naturalWidth));
-    const f = await page.$eval('.aw-m[data-phone-crop]', (m) => {
-      const c = m.closest('.aw')!.getBoundingClientRect();
-      const r = m.getBoundingClientRect();
-      const i = m.querySelector('img')!.getBoundingClientRect();
-      return { card: Math.round(c.top), top: Math.round(r.top), h: Math.round(r.height), w: Math.round(r.width), it: Math.round(i.top), ih: Math.round(i.height), alt: m.querySelector('img')!.alt };
-    });
-    expect(f.top, `${w}: frame top on the card's top`).toBe(f.card);
-    expect(Math.abs(f.h - 262), `${w}: frame ${f.w} × ${f.h}`).toBeLessThanOrEqual(1);
-    expect(f.it, `${w}: picture at the frame's top (no field above it)`).toBe(f.top);
-    expect(Math.abs(f.ih - f.h), `${w}: picture ${f.ih} fills the frame ${f.h}`).toBeLessThanOrEqual(1);
-    expect(f.alt.length).toBeGreaterThan(10);
+    const frames = await page.$$eval('.aw-m[data-phone-crop], .aw-m[data-phone-fit]', (ms) =>
+      ms.map((m) => {
+        const card = m.closest('.aw')!;
+        const c = card.getBoundingClientRect();
+        const r = m.getBoundingClientRect();
+        const img = m.querySelector('img')!;
+        const i = img.getBoundingClientRect();
+        const s = getComputedStyle(img);
+        // The painted picture: cover fills the box; contain scales the picture's own ratio into it.
+        const k = s.objectFit === 'contain' ? Math.min(i.width / img.naturalWidth, i.height / img.naturalHeight) : 0;
+        const ph = k ? img.naturalHeight * k : i.height;
+        const links = card.querySelector('.aw-l')!;
+        const prev = links.previousElementSibling!.getBoundingClientRect();
+        return {
+          name: m.hasAttribute('data-phone-crop') ? 'football' : 'certificate',
+          card: c.top,
+          cardBottom: c.bottom,
+          top: r.top,
+          bottom: r.bottom,
+          h: r.height,
+          w: r.width,
+          it: i.top,
+          ih: i.height,
+          ph,
+          gapAbove: links.getBoundingClientRect().top - prev.bottom,
+          under: c.bottom - links.getBoundingClientRect().bottom,
+          alt: img.alt,
+        };
+      }),
+    );
+    expect(frames.map((f) => f.name)).toEqual(['certificate', 'football']);
+    for (const f of frames) {
+      const at = `${w} ${f.name}`;
+      expect(Math.abs(f.top - f.card), `${at}: frame top on the card's top`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(f.it - f.top), `${at}: picture at the frame's top (no field above it)`).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(f.ih - f.h), `${at}: picture box ${f.ih} fills the frame ${f.h}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(f.ph - f.h), `${at}: painted picture ${f.ph.toFixed(1)} is the frame's height ${f.h}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(f.h - (f.name === 'football' ? 262 : (128 * 548) / 800)), `${at}: frame ${f.w} × ${f.h}`).toBeLessThanOrEqual(1);
+      // The links follow the text (the 4 px gap and nothing more); under them ≤ 24 px, or the frame sets the card's height.
+      expect(f.gapAbove, `${at}: blank between the text and its links`).toBeLessThanOrEqual(5);
+      if (f.under > 24) expect(Math.abs(f.bottom - f.cardBottom), `${at}: ${f.under} px under the links, so the frame sets the height`).toBeLessThanOrEqual(1);
+      expect(f.alt.length).toBeGreaterThan(10);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${w}: sideways scroll`).toBe(0);
   }
 });

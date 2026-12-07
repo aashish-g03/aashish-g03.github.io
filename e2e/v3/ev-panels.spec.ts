@@ -789,3 +789,142 @@ for (const art of ['handoff', 'crewmate', 'spark', 'board', 'forge', 'worklog'])
     expect(t, `#a-${art}: its top`).toBeGreaterThanOrEqual(0);
     expect(t, `#a-${art}: its top`).toBeLessThanOrEqual(band);
   });
+
+// U98 (owner's "motion off-screen" on phones, Dec 7): after a swipe the touch window ends 150 ms after the last scroll,
+// short of REST (400 ms), so an open starting in between was neither held nor at rest and grew down, pushing the section
+// being read off the screen (the work log 490 → 2,051 px at 390). Equal 400 px swipes at three rest cadences: whatever
+// The next section, when its top is on screen between the card and the plate as the open starts (case 1 iii's own
+// condition, 90dd2e6), stays within 2 px on screen until the open settles. An open whose tween meets the next swipe can't
+// be judged (the swipe moves it) and is left out. A card the reader stopped on, with no next section on screen, still
+// grows down by design (§7.8).
+for (const rest of [300, 1200, 3000])
+  test(`after a swipe, an open never pushes the section below it: rest ${rest} ms (U98) @t390`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto('/');
+    await engineOn(page);
+    await hydrated(page);
+    await page.evaluate(() => {
+      type Open = { id: string; below: Element; top0: number; dev: number; done: boolean; swiped: boolean };
+      const w = window as unknown as { __u98: Open[]; __swiping: boolean };
+      const opens: Open[] = (w.__u98 = []);
+      w.__swiping = false;
+      const after = (el: Element): Element | null => {
+        const secs = [...document.querySelectorAll('[data-sec]')];
+        return secs[secs.indexOf(el.closest('[data-sec]')!) + 1] ?? null;
+      };
+      new MutationObserver((ms) => {
+        for (const m of ms) {
+          const e = m.target as Element;
+          const v = e.getAttribute('data-p');
+          if (v === 'opening' && m.oldValue !== 'opening') {
+            const below = after(e);
+            const A = document.querySelector('[data-testid=plate-anchor]')!.getBoundingClientRect().top;
+            const t = below?.getBoundingClientRect().top ?? Infinity;
+            if (below && t < A && t > e.getBoundingClientRect().bottom)
+              opens.push({ id: e.id, below, top0: t, dev: 0, done: false, swiped: w.__swiping });
+          } else if (m.oldValue === 'opening' && v !== 'opening') for (const o of opens) if (o.id === e.id) o.done = true;
+        }
+      }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-p'], attributeOldValue: true });
+      const tick = () => {
+        for (const o of opens)
+          if (!o.done) {
+            o.swiped ||= w.__swiping;
+            o.dev = Math.max(o.dev, Math.abs(o.below.getBoundingClientRect().top - o.top0));
+          }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    const swiping = (on: boolean) => page.evaluate((v) => void ((window as unknown as { __swiping: boolean }).__swiping = v), on);
+    for (let i = 0; i < 18; i++) {
+      await swiping(true);
+      await touchFlick(page, { dy: 400, pxPerS: 1000, momentum: false });
+      await page.waitForTimeout(60); // the gesture's last frames
+      await swiping(false);
+      await page.waitForTimeout(rest);
+    }
+    await page.waitForTimeout(1500);
+    const opens = await page.evaluate(() =>
+      (window as unknown as { __u98: { id: string; top0: number; dev: number; swiped: boolean }[] }).__u98.map(({ id, top0, dev, swiped }) => ({
+        id,
+        top0: Math.round(top0),
+        dev: Math.round(dev),
+        swiped,
+      })),
+    );
+    await record(test.info(), 'ev-panels-u98', { rest, opens });
+    const judged = opens.filter((o) => !o.swiped);
+    // At a 300 ms rest the reader is never still for REST, so an open meets (iii) only once the swipes stop.
+    if (rest > 300) expect(judged.length, `opens judged (${opens.length} seen)`).toBeGreaterThan(0);
+    expect(judged.filter((o) => o.dev >= 2), 'opens that moved what was on screen below them').toEqual([]);
+  });
+
+// U99 (mobile lane, Dec 7): a quick swipe's queue let a unit start below a panel that had just begun to open. The next
+// swipe paused that open in its touch window and resumed it after, so the unit played and was written 550–1,300 px below
+// the screen (the work log's open, then the line under "Where I work"). Equal 400 px swipes, 300 ms apart (the cadence
+// that met it): no unit goes pending → playing while a panel above it is opening, and a unit playing while one above it
+// opened is written on screen, above the composer's top. Units the queue starts only: a question's bubble turns `playing` at
+// its flight, and the short chain's heading rises in that flight (section `data-beat=flight`); that job began earlier,
+// typing in the bar, which the queue never holds for a question the visitor scrolls through. Those are recorded apart.
+test('a unit never starts below a panel that is opening, and is written on screen: quick swipes 300 ms apart (U99) @t390', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await engineOn(page);
+  await hydrated(page);
+  await page.evaluate(() => {
+    type Ev = { t: number; u: string; v: string; top: number; A: number; above: string[]; under: boolean; flight: boolean };
+    const w = window as unknown as { __u99: Ev[]; __opens: number; __pl: Map<Element, boolean> };
+    const ev: Ev[] = (w.__u99 = []);
+    w.__opens = 0;
+    // Units that played while a panel above them was opening (from their start or later, on any frame).
+    const pl = (w.__pl = new Map());
+    const aboveOf = (e: Element) =>
+      [...document.querySelectorAll<HTMLElement>('[data-u=panel][data-p=opening]')]
+        .filter((p) => p !== e && p.compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)
+        .map((p) => p.dataset.art!);
+    const A = () => document.querySelector('[data-testid=plate-anchor]')!.getBoundingClientRect().top;
+    const name = (e: HTMLElement) => e.dataset.art ?? `${e.closest<HTMLElement>('[data-sec]')?.dataset.sec}:${e.dataset.u}`;
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        const e = m.target as HTMLElement;
+        const v = e.getAttribute(m.attributeName!);
+        if (v === m.oldValue) continue;
+        if (m.attributeName === 'data-p') {
+          if (v === 'opening') w.__opens++;
+          continue;
+        }
+        if (v !== 'playing' && !(v === 'written' && m.oldValue === 'playing')) continue;
+        const above = aboveOf(e);
+        if (v === 'playing') pl.set(e, above.length > 0);
+        const flight = e.dataset.u === 'q' || e.closest('[data-sec]')?.getAttribute('data-beat') === 'flight';
+        ev.push({ t: Math.round(performance.now()), u: name(e), v, top: Math.round(e.getBoundingClientRect().top), A: Math.round(A()), above, under: !!pl.get(e), flight });
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-p', 'data-b'], attributeOldValue: true });
+    const tick = () => {
+      for (const [e] of pl) if (e.getAttribute('data-b') === 'playing' && aboveOf(e).length) pl.set(e, true);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  for (let i = 0; i < 24; i++) {
+    await touchFlick(page, { dy: 400, pxPerS: 1000, momentum: false });
+    await page.waitForTimeout(300);
+  }
+  await page.waitForTimeout(1500);
+  const { ev, opens } = await page.evaluate(() => {
+    const w = window as unknown as {
+      __u99: { u: string; v: string; top: number; A: number; above: string[]; under: boolean; flight: boolean }[];
+      __opens: number;
+    };
+    return { ev: w.__u99, opens: w.__opens };
+  });
+  const starts = ev.filter((e) => e.v === 'playing' && !e.flight);
+  const under = starts.filter((e) => e.above.length).map((e) => `${e.u} under ${e.above.join(',')} at ${e.top}`);
+  const off = ev.filter((e) => e.v === 'written' && !e.flight && e.under && e.top >= e.A).map((e) => `${e.u} at ${e.top} (A ${e.A})`);
+  const flights = ev.filter((e) => e.v === 'playing' && e.flight && e.above.length).map((e) => `${e.u} under ${e.above.join(',')} at ${e.top}`);
+  await record(test.info(), 'ev-panels-u99', { opens, starts: starts.length, under, off, flights });
+  expect(opens, 'panels opened on the way').toBeGreaterThan(0);
+  expect(starts.length, 'units played on the way').toBeGreaterThan(0);
+  expect(under, 'units that started below a panel opening').toEqual([]);
+  expect(off, 'units under an opening panel written below the composer').toEqual([]);
+});

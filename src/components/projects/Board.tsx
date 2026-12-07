@@ -152,7 +152,8 @@ export function Board({ where, slug, bar }: { where: Where; slug?: ProjectSlug; 
     else l.style.setProperty('--cb', `${lift}px`);
   }, []);
 
-  const cardOf = (s: ProjectSlug) => root.current?.querySelector<HTMLElement>(`a[data-slug="${s}"]`) ?? null;
+  /** A card's box (`.pc`, List.tsx): what the board moves and seats; its link (the title) is what takes focus. */
+  const cardOf = (s: ProjectSlug) => root.current?.querySelector<HTMLElement>(`.pc[data-slug="${s}"]`) ?? null;
 
   /** The close, synchronous: `data-detail`, the layer and `v3:detail` in this task; React removes the layer after. */
   const shut = useCallback(() => {
@@ -497,7 +498,7 @@ export function Board({ where, slug, bar }: { where: Where; slug?: ProjectSlug; 
     } else if (!open && focusTo.current) {
       const to = focusTo.current;
       focusTo.current = null;
-      if (shown(to)) to.focus({ preventScroll: true });
+      if (shown(to)) (to.matches('.pc') ? (to.querySelector<HTMLElement>('a[href]') ?? to) : to).focus({ preventScroll: true });
     }
   }, [open, mounted, inPage, fitLayer]);
 
@@ -539,11 +540,11 @@ export function Board({ where, slug, bar }: { where: Where; slug?: ProjectSlug; 
   }, [exit]);
 
   /** The card whose empty place a press went down on while it moved home, until that press's click. */
-  const pressAway = useRef<HTMLAnchorElement | null>(null);
+  const pressAway = useRef<HTMLElement | null>(null);
   const onBoardDown = (e: PointerEvent<HTMLDivElement>) => {
     downAt.current = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
     const item = (e.target as Element).closest('.bcards li');
-    const away = item && !(e.target as Element).closest('a[data-slug]') ? item.querySelector<HTMLAnchorElement>(':scope > a[data-slug]') : null;
+    const away = item && !(e.target as Element).closest('.pc[data-slug]') ? item.querySelector<HTMLElement>(':scope > .pc[data-slug]') : null;
     pressAway.current = away && moving(away) ? away : null;
   };
   /** A card on its way home: one of its own scripted motions (the close's hop) is running. */
@@ -555,12 +556,12 @@ export function Board({ where, slug, bar }: { where: Where; slug?: ProjectSlug; 
     // the card moves: at rest the item's bare corners around a tilted card are no press.
     // Moving is its own motion (the hop, its delay included), never a hover's shadow transition (rbatchb review I-3).
     const item = (e.target as Element).closest('.bcards li');
-    const away = item && !(e.target as Element).closest('a[data-slug]') ? item.querySelector<HTMLAnchorElement>(':scope > a[data-slug]') : null;
+    const away = item && !(e.target as Element).closest('.pc[data-slug]') ? item.querySelector<HTMLElement>(':scope > .pc[data-slug]') : null;
     // A press that went down on the empty place while the card moved reads it too, though the card has landed by the
     // time it comes up (the click's target is then the item, their common ancestor).
     const pressed = pressAway.current;
     pressAway.current = null;
-    const a = away && (moving(away) || pressed === away) ? away : (e.target as Element).closest<HTMLAnchorElement>('a[data-slug]');
+    const a = away && (moving(away) || pressed === away) ? away : (e.target as Element).closest<HTMLElement>('.pc[data-slug]');
     if (!a || !root.current?.contains(a)) return;
     // Modified and middle clicks keep the link's own behaviour (a new tab or window).
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
@@ -654,7 +655,7 @@ export function Board({ where, slug, bar }: { where: Where; slug?: ProjectSlug; 
       onKeyDown={onLayerKey}
       onClick={onLayerClick}
     >
-      <Detail slug={open.slug} open live={!open.direct} />
+      <Detail slug={open.slug} open live={!open.direct} h1={open.direct} />
     </div>
   ) : null;
   // A closed read's layer plays its way out as the same node (same key, same place among the portal's children), so its

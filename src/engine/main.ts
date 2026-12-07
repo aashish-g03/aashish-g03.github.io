@@ -142,6 +142,7 @@ function testHooks(stop: () => void): void {
     if (root && m) {
       for (const k of ['data-hidden-by', 'inert', 'aria-hidden', 'data-typing', 'data-fly']) removeEngAttr(root, k);
       root.classList.remove('morph');
+      root.closest('.chrome')?.removeAttribute('data-morph');
       root.setAttribute('data-state', p.composer.state === 'hidden' ? 'bar' : p.composer.state);
       // The morph's values live on the plate (registered properties, globals.css); at rest its state rule sets them.
       const c = p.composer;

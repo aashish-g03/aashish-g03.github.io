@@ -350,7 +350,7 @@ async function emptyPlace(page: Page) {
   const home = await centre(li);
   const hit = await page.evaluate(({ x, y }) => {
     const el = document.elementFromPoint(x, y);
-    return { li: !!el?.closest('.bcards li'), card: !!el?.closest('a[data-slug]') };
+    return { li: !!el?.closest('.bcards li'), card: !!el?.closest('.pc[data-slug]') };
   }, home);
   expect(hit, 'the press point is the empty list item, not a card').toEqual({ li: true, card: false });
   return home;
@@ -389,7 +389,7 @@ for (const where of ['projects', 'home'] as const)
     await atBoard(page, where);
     const homes: Record<string, [number, number]> = await page.evaluate(() =>
       Object.fromEntries(
-        [...document.querySelectorAll<HTMLElement>('[data-testid=board] .bcards a[data-slug]')].map((a) => {
+        [...document.querySelectorAll<HTMLElement>('[data-testid=board] .bcards .pc[data-slug]')].map((a) => {
           const r = a.getBoundingClientRect();
           const b = a.closest('.bcards')!.getBoundingClientRect();
           return [a.dataset.slug!, [r.left + r.width / 2 - b.left, r.top + r.height / 2 - b.top] as [number, number]];
@@ -417,7 +417,7 @@ for (const where of ['projects', 'home'] as const)
             const sr = document.querySelector('[data-testid=scanner] .slot')!.getBoundingClientRect();
             const slot = { left: sr.left - b.left, top: sr.top - b.top, right: sr.right - b.left, bottom: sr.bottom - b.top };
             const cards = Object.fromEntries(
-              [...document.querySelectorAll<HTMLElement>('[data-testid=board] .bcards a[data-slug]')].map((a) => {
+              [...document.querySelectorAll<HTMLElement>('[data-testid=board] .bcards .pc[data-slug]')].map((a) => {
                 const r = a.getBoundingClientRect();
                 const b = a.closest('.bcards')!.getBoundingClientRect();
                 return [a.dataset.slug!, [r.left + r.width / 2 - b.left, r.top + r.height / 2 - b.top]];

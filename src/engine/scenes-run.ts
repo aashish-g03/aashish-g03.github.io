@@ -2,7 +2,8 @@
 // as arguments (an import the engine shares would split into a chunk the engine entry loads up front).
 //
 // Every moving thing on the page is an item: a scene host (one runtime per composition, both driven, so a resize never shows a
-// stale one) or a GIF. An item may move only while it is eligible: on screen (≥ 30% of it), shown (its composition displayed,
+// stale one) or a GIF. An item may move only while it is eligible: on screen (≥ 30% of it, in the viewport above the
+// composer: the fixed composer covers what is under it, U100), shown (its composition displayed,
 // its panel open), in the top layer, motion not reduced and the page not written by a failure path. Of the eligible ones, one
 // moves (§7.9 "one moving thing in view", Task 44b): the hovered or tapped one, else the one whose centre is nearest the
 // screen's. Every other eligible item shows its finished frame; an item that is not eligible holds where it is.
@@ -24,6 +25,11 @@ export type RunDeps = {
   setStyle(el: HTMLElement, prop: string, value: string | null): void;
   /** The pause control's labels (`contactUnit.aria`). */
   labels: { pause: string; play: string };
+  /**
+   * The composer's cover (U100): calls `fn` at once and whenever it changes with how many px of the viewport's bottom the
+   * composer hides (0 while it is hidden or absent). Published by the composer machine on a change, never per frame.
+   */
+  onCover(fn: (px: number) => void): () => void;
   /** The frame coordinator's `register` and `request` (§9.3: one scroll handler, one rAF; CP44c I5). */
   register(m: { name?: string; read?(f: { dy: number; t: number; own: boolean }): void; write?(): void }): () => void;
   request(): void;
@@ -112,17 +118,31 @@ export function run(doc: Document, deps: RunDeps): () => void {
     has: (i) => ticking.has(i),
   };
 
-  const io = new IntersectionObserver(
-    (es) => {
-      for (const e of es) {
-        const it = items.get(e.target as HTMLElement);
-        // Its box from the observer (no layout read of ours): a hidden composition or a display:none slot has no width.
-        if (it) it.seen = e.isIntersecting && e.intersectionRatio >= 0.3 && e.boundingClientRect.width > 0;
-      }
-      want();
-    },
-    { threshold: [0, 0.3, 0.6, 1] },
-  );
+  // What is seen: ≥ 30% of the item inside the viewport above the composer (U100). The observer's root is the viewport with
+  // the composer's cover taken off its bottom; a new cover (BAR ↔ PLATE ↔ FORM, a hide, a resize that moves it) builds a new
+  // observer over the same items. `seen` is left as it was until the new one's first report, which corrects it (resetting it
+  // would flip a moving GIF back to its still).
+  const seenBy = (es: IntersectionObserverEntry[]) => {
+    for (const e of es) {
+      const it = items.get(e.target as HTMLElement);
+      // Its box from the observer (no layout read of ours): a hidden composition or a display:none slot has no width.
+      if (it) it.seen = e.isIntersecting && e.intersectionRatio >= 0.3 && e.boundingClientRect.width > 0;
+    }
+    want();
+  };
+  let cover = -1;
+  let io: IntersectionObserver | null = null;
+  const observe = (px: number) => {
+    const c = Math.max(0, Math.round(px));
+    if (c === cover) return;
+    cover = c;
+    io?.disconnect();
+    io = new IntersectionObserver(seenBy, { threshold: [0, 0.3, 0.6, 1], rootMargin: `0px 0px ${-c}px 0px` });
+    for (const el of items.keys()) io.observe(el);
+  };
+  const offCover = deps.onCover(observe);
+  // A cover that never reported (no machine): the whole viewport.
+  if (cover < 0) observe(0);
 
   let first = true;
   let settle = 0;
@@ -147,7 +167,7 @@ export function run(doc: Document, deps: RunDeps): () => void {
       const run = [...el.querySelectorAll<SVGSVGElement>('svg.scene')].map((svg) => sceneRuntime(id, svg, driver));
       items.set(el, { el, id, seen: false, run, st: 'rest', from: born() });
     }
-    io.observe(el);
+    io!.observe(el);
   };
 
   /** A GIF in focus plays its trimmed copy from its first frame, faded in over its still; out of focus, the still. */
@@ -241,7 +261,7 @@ export function run(doc: Document, deps: RunDeps): () => void {
     for (const r of it.run) r.hold();
   };
   const drop = (it: Item) => {
-    io.unobserve(it.el);
+    io!.unobserve(it.el);
     if (it.img) gifShow(it, false);
     for (const r of it.run) r.dispose();
     items.delete(it.el);
@@ -461,7 +481,8 @@ export function run(doc: Document, deps: RunDeps): () => void {
     ctl.abort();
     doc.removeEventListener('load', onGifLoad, true);
     mo.disconnect();
-    io.disconnect();
+    offCover();
+    io!.disconnect();
     offReduced();
     for (const it of [...items.values()]) drop(it);
     ticking.clear();

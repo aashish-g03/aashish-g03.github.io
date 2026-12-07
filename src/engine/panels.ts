@@ -47,6 +47,8 @@ export function askAboutHandlers(): ReadonlySet<AskAbout> {
 const EASE = bezier(0.5, 1, 0.6, 1);
 /** A reader at rest (case 1 iii): no visitor scroll for this long. */
 const REST = 400;
+/** How long a finger's swipe still owns the scroll that follows it (its momentum), for the wait for REST (U98). */
+const SWIPE_SPAN = 3000;
 /** How long after a Tab's focus its own scroll into view may still arrive (batch E, rbatchd M-6). */
 const TAB_SCROLL_MS = 100;
 /** The band's inner span a card centre must be in to open (§7.8): 6% from its top, 10% from its bottom. */
@@ -276,7 +278,7 @@ let live: {
   openNow(art: ArtId): void;
   openInBand(y: () => number): void;
   endPre(): void;
-  opening(): boolean;
+  opening(below?: Element): boolean;
   waiting(): boolean;
 } | null = null;
 
@@ -307,9 +309,12 @@ export function endPre(): void {
   live?.endPre();
 }
 
-/** A panel is tweening open (the beats' 900 ms wait between beats, §7.4.4.5). */
-export function opening(): boolean {
-  return !!live?.opening();
+/**
+ * A panel is tweening open (the beats' 900 ms wait between beats, §7.4.4.5); with `below`, one above that element, whose
+ * growth would push it down (U99).
+ */
+export function opening(below?: Element): boolean {
+  return !!live?.opening(below);
 }
 
 /**
@@ -379,8 +384,25 @@ export const mount: Mount = (doc) => {
   let reduced = motion.reduced();
   let detailEv: boolean | null = null;
   const detailNow = () => detailEv ?? doc.documentElement.hasAttribute('data-detail');
-  /** The panel whose body an open takeover holds (its sheet is up, closing included), read from the DOM (Task 39). */
-  const lentNow = () => doc.querySelector<HTMLElement>('[data-testid=takeover]:is([data-open], [data-closing])')?.closest<HTMLElement>('[data-u=panel]') ?? null;
+  /**
+   * The panel whose body an open takeover holds (its sheet is up, closing included), read from the DOM (Task 39). Read
+   * again only after a change to an attribute the query depends on, delivered or still pending (`takeRecords`), so it is
+   * the query's answer at every call, without a document-wide query on every frame (U103).
+   */
+  let lentEl: HTMLElement | null = null;
+  let lentStale = true;
+  const lentMo = new MutationObserver(() => {
+    lentStale = true;
+  });
+  lentMo.observe(doc.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-open', 'data-closing', 'data-testid', 'data-u'] });
+  const lentNow = () => {
+    if (lentMo.takeRecords().length) lentStale = true;
+    if (lentStale) {
+      lentStale = false;
+      lentEl = doc.querySelector<HTMLElement>('[data-testid=takeover]:is([data-open], [data-closing])')?.closest<HTMLElement>('[data-u=panel]') ?? null;
+    }
+    return lentEl;
+  };
   const hydrated = () => doc.documentElement.getAttribute('data-hydrated') === '1';
 
   // ---- geometry: per layout refresh and per body resize (deferred images, the board, fonts) ----
@@ -405,6 +427,8 @@ export const mount: Mount = (doc) => {
   let H = innerHeight;
   let t = 0;
   let lastVS = -1e9;
+  /** The last visitor scroll made inside the touch window: a finger's swipe (its momentum frames follow it). */
+  let lastTouchVS = -1e9;
   /**
    * The reader's last scroll for the Tab's own panel (batch D, rbatchc M-2; batch E, rbatchd M-6): a visitor scroll, but
    * not the browser's scroll of a Tab's focus into view, the keyboard reader's own move. Only that scroll: the first burst
@@ -447,7 +471,10 @@ export const mount: Mount = (doc) => {
   function read(f: FrameIn) {
     t = now();
     H = f.H;
-    if (f.dy && !f.own) lastVS = t;
+    if (f.dy && !f.own) {
+      lastVS = t;
+      if (inTouchWindow()) lastTouchVS = t;
+    }
     if (tabBurst && (t - tabAt > TAB_SCROLL_MS || (tabScrolled && !f.dy))) tabBurst = false;
     if (f.dy && !f.own) {
       if (tabBurst) tabScrolled = true;
@@ -524,8 +551,11 @@ export const mount: Mount = (doc) => {
       lentAt = null;
     }
     // The compensation's base, before any height below is written: a collapse near the page's end shrinks the document,
-    // and a scrollY read after it may already be clamped, which would count the change twice (review r38 M1).
-    const y0 = scrollY;
+    // and a scrollY read after it may already be clamped, which would count the change twice (review r38 M1). Read just
+    // before this write's first DOM write (`base`), not up front: the modules' writes before this one have dirtied
+    // layout, and a frame that changes no panel then forces no style and layout here (U103).
+    let y0: number | null = null;
+    const base = () => (y0 ??= scrollY);
     const playing = reduced || isGliding() ? null : beatEl();
     let comp = 0;
     let shift = 0;
@@ -572,7 +602,10 @@ export const mount: Mount = (doc) => {
         if (t - Math.max(P.hold, lastVS) < PANEL_HOLD) {
           want = false;
           busy = true;
-          if (playTop >= H && playingEl()) finishPlaying();
+          if (playTop >= H && playingEl()) {
+            base();
+            finishPlaying();
+          }
         }
       } else P.hold = null;
       if (want !== P.open) {
@@ -594,7 +627,12 @@ export const mount: Mount = (doc) => {
           t - lastGlide > REST &&
           list.slice(list.indexOf(P) + 1).some((Q) => panelInBand(Q, shift, b, span) && Math.abs(centreOf(Q, shift) - mid) < near);
         const held = lower && !blocked && t - readerOf(P) <= REST;
-        if (held) {
+        // After a finger's swipe the touch window ends TOUCH_TAIL (150 ms) after its last scroll, short of REST: an open
+        // starting in that gap was neither held nor at rest, and grew down, pushing the section being read off the
+        // screen (U98: the work log 508 → 2,069 px at 390). An open after a swipe (its momentum included) waits for the
+        // reader's rest, so (iii) and the lower-panel rule apply: it grows up, compensated. Closes don't wait.
+        const settling = want && !touchNow && t - lastTouchVS < SWIPE_SPAN && t - lastVS <= REST;
+        if (held || (settling && !blocked)) {
           waits = true;
           busy = true;
         } else if (blocked) {
@@ -656,6 +694,7 @@ export const mount: Mount = (doc) => {
       const target = P.p <= 0 && P.t0 === null ? P.g.h0 : heightAt(P.g, eOf(P));
       const st = stateOf(P);
       if (target !== P.h || P.x.sec.getAttribute('data-p') !== st || (P.p > 0 && !P.x.frame.style.height)) {
+        base();
         const h = apply(P);
         const dh = h - P.h;
         P.h = h;
@@ -663,13 +702,16 @@ export const mount: Mount = (doc) => {
           if (top < b.top || P.keep) comp += dh;
           else shift += dh;
         }
-      } else if (hydrated() && P.tabbedOut === eOf(P) > 0.6) apply(P);
+      } else if (hydrated() && P.tabbedOut === eOf(P) > 0.6) {
+        base();
+        apply(P);
+      }
       // (iii) covers its own open only: cleared once the open's last height is written (its final step compensated too),
       // the instant open's single step included, so a later change of this panel pushes down as any other (CP44c I1).
       if (P.keep && P.t0 === null) P.keep = false;
     }
     waiting = waits;
-    if (comp) scrollOwn(y0 + comp);
+    if (comp) scrollOwn(base() + comp);
     if (busy || touchNow) request();
   }
 
@@ -774,7 +816,8 @@ export const mount: Mount = (doc) => {
       for (const P of list) P.pre = false;
       request();
     },
-    opening: () => list.some((P) => P.t0 !== null && P.open),
+    opening: (below) =>
+      list.some((P) => P.t0 !== null && P.open && (!below || !!(P.x.sec.compareDocumentPosition(below) & Node.DOCUMENT_POSITION_FOLLOWING))),
     waiting: () => waiting,
   };
   const unregister = register({ name: 'panels', read, write });
@@ -798,6 +841,7 @@ export const mount: Mount = (doc) => {
     unregister();
     offLayout();
     mo.disconnect();
+    lentMo.disconnect();
     ro.disconnect();
     offDetail();
     offMotion();

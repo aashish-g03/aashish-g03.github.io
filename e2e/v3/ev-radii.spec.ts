@@ -10,7 +10,7 @@ import { expectConcentric, readPairs, type Corner, type Pair } from './radii';
  * rounded layers, as the radii audit found them on Home, /projects/ and the composer (redesign-next-report.md).
  */
 
-const card: Pair = { name: 'board card → picture', outer: '.board .bcards .plist a', inner: '.face', corners: ['tl', 'tr'], flat: ['.board .bcards .plist a'] };
+const card: Pair = { name: 'board card → picture', outer: '.board .bcards .plist .pc', inner: '.face', corners: ['tl', 'tr'], flat: ['.board .bcards .plist .pc'] };
 
 for (const where of ['home', 'projects'] as const)
   test(`a board card's picture is concentric with the card, ${where} @d1440`, async ({ page }) => {
@@ -21,7 +21,7 @@ for (const where of ['home', 'projects'] as const)
 test("a list row's picture is concentric with the row @t390", async ({ page }) => {
   await page.goto('/projects/');
   await engineOn(page);
-  expectConcentric(await readPairs(page, [{ name: 'list row → picture', outer: '.plist a', inner: '.face', corners: ['tl', 'bl'] }]));
+  expectConcentric(await readPairs(page, [{ name: 'list row → picture', outer: '.plist .pc', inner: '.face', corners: ['tl', 'bl'] }]));
 });
 
 test("an award card's picture shares the card's corner @d1440 @t390", async ({ page }) => {

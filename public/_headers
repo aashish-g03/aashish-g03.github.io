@@ -19,6 +19,27 @@
 /media/*
   Cache-Control: public, max-age=86400, stale-while-revalidate=604800
 
+# The favicons (SEO T8): not hashed, so a day, then revalidated in the background, as /media/*.
+/favicon.ico
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/favicon.svg
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/icon.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+/apple-touch-icon.png
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# Next's RSC payloads (each route's index.txt) are for the client router, not search (SEO T7). Named by path, so
+# /llms.txt and /robots.txt stay indexable.
+/index.txt
+  X-Robots-Tag: noindex
+
+/*/index.txt
+  X-Robots-Tag: noindex
+
 # Home points agents at the site's data (owner, Dec 6: Cloudflare's agent-readiness "Link headers").
 /
   Link: </sitemap.xml>; rel="sitemap", </llms.txt>; rel="describedby"; type="text/markdown"

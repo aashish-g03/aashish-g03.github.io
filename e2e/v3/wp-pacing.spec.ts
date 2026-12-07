@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { compLog, drive, engineOn, hydrated, pointAtPage, scrollToBand, settled, steady } from './lib';
+import { compLog, drive, engineOn, hydrated, pointAtPage, record, scrollToBand, settled, steady, touchFlick } from './lib';
 import { decode, luma } from './pixels';
 
 /**
@@ -392,4 +392,48 @@ test('the intro writes visibly while the hero exits: its shown words ink, no mas
   let ink = 0;
   for (let i = 0; i < img.data.length; i += 4) if (luma(img.data, i) < 140) ink++;
   expect(ink, 'the first shown word draws').toBeGreaterThan(10);
+});
+
+// U101 (owner, Dec 7; §7.4.4 invariant 6): "on phones, a typing line that is less than half visible above the ask bar when
+// its turn comes appears already written; the lines you can see still type." The lane's WebKit iPhone run had 10 of 30
+// units start with under half of them above the composer (0.08–0.40), three written still mostly hidden. A reader
+// swiping 300 px with 1.5 s rests to the end of Home: every unit that starts to play does so at least half above the
+// composer's top, and lines still play on the way.
+test('on a phone a unit mostly behind the composer when its turn comes is written, never played (U101) @t390', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto('/');
+  await engineOn(page);
+  await hydrated(page);
+  type Start = { u: string; seen: number; top: number; bot: number; A: number };
+  await page.evaluate(() => {
+    const w = window as unknown as { __u101: Start[] };
+    const starts: Start[] = (w.__u101 = []);
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        const e = m.target as HTMLElement;
+        if (e.getAttribute('data-b') !== 'playing' || m.oldValue === 'playing') continue;
+        const r = e.getBoundingClientRect();
+        const A = document.querySelector('[data-testid=composer]')!.getBoundingClientRect().top;
+        const seen = Math.max(0, Math.min(r.bottom, A) - Math.max(r.top, 0)) / Math.max(1, r.height);
+        const sec = e.closest<HTMLElement>('[data-sec]')?.dataset.sec;
+        const u = `${sec}:${e.dataset.art ?? e.dataset.u}`;
+        starts.push({ u, seen: Math.round(seen * 100) / 100, top: Math.round(r.top), bot: Math.round(r.bottom), A: Math.round(A) });
+      }
+    }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-b'], attributeOldValue: true });
+  });
+  let last = -1;
+  for (let i = 0, same = 0; i < 50 && same < 3; i++) {
+    await touchFlick(page, { dy: 300, pxPerS: 600, momentum: false });
+    await page.waitForTimeout(1500);
+    const y = await page.evaluate(() => Math.round(scrollY));
+    same = y === last ? same + 1 : 0;
+    last = y;
+  }
+  const starts = await page.evaluate(() => (window as unknown as { __u101: Start[] }).__u101);
+  // The intro plays on its own path with the hero's exit (§7.2), at the top of the page.
+  const played = starts.filter((s) => !s.u.startsWith('intro:'));
+  const hidden = played.filter((s) => s.seen < 0.5).map((s) => `${s.u} ${s.top}..${s.bot} A ${s.A} seen ${s.seen}`);
+  await record(test.info(), 'wp-pacing-u101', { starts: starts.length, played: played.length, hidden });
+  expect(played.length, 'lines the reader can see still play').toBeGreaterThan(8);
+  expect(hidden, 'units that started to play under half above the composer').toEqual([]);
 });

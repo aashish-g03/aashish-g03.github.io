@@ -1,7 +1,5 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { readFileSync } from 'node:fs';
-import path from 'node:path';
 import localFont from 'next/font/local';
 import { Hydrated } from '@/components/boot/Hydrated';
 import { SkipLink } from '@/components/chrome/SkipLink';
@@ -34,9 +32,17 @@ export const metadata: Metadata = {
   metadataBase: new URL(site.url),
   title: { default: `${site.name} · ${site.hero.role}`, template: `%s · ${site.name}` },
   description: site.description,
-  // Inlined, so the browser makes no favicon request; one started before a late LCP paint counts in Lantern's LCP
-  // (Task 26b, D1). `public/favicon.svg` stays for anything that asks for the file.
-  icons: { icon: `data:image/svg+xml,${encodeURIComponent(readFileSync(path.join(process.cwd(), 'public/favicon.svg'), 'utf8').trim())}` },
+  // Crawlable files at stable URLs (SEO T8: Google's favicon needs a file it can fetch, not a data: URI), all the one "a"
+  // mark (`public/favicon.svg`; the rasters from scripts/make-icons.mjs). Task 26b inlined it to spare a favicon request
+  // before a late LCP paint (Lantern); the owner chose the files (Dec 7).
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '48x48' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/icon.png', type: 'image/png', sizes: '192x192' },
+    ],
+    apple: { url: '/apple-touch-icon.png', sizes: '180x180' },
+  },
 };
 
 export const viewport: Viewport = { themeColor: '#EEF1F4' };

@@ -36,15 +36,24 @@ export const projectKind: Record<ProjectSlug, string> = {
 
 const PERSON_ID = `${site.url}/#person`;
 
-/** The Person (every page): his public title, employer, school, city and profiles. */
+/**
+ * What he works on (SEO T4, owner pick Dec 7): terms the site already uses, verbatim. "AI agents" is from
+ * `site.description`; MCP, FalkorDB from Handoff Graph's stack; PySpark from spark-lakehouse-etl's; A2A from Forge's;
+ * LLM-as-judge from the evals item's (experience.ts).
+ */
+export const knowsAbout = ['AI agents', 'MCP', 'A2A', 'LLM-as-judge', 'FalkorDB', 'PySpark'];
+
+/** The Person (every page): his public title, employer, school, city and profiles. No image yet (owner's call). */
 export const personLd = {
   '@type': 'Person',
   '@id': PERSON_ID,
   name: site.name,
   url: `${site.url}/`,
+  description: site.description,
   jobTitle: 'Software Development Engineer II',
-  worksFor: { '@type': 'Organization', name: 'Leena AI' },
-  alumniOf: { '@type': 'CollegeOrUniversity', name: 'Delhi Technological University' },
+  knowsAbout,
+  worksFor: { '@type': 'Organization', name: 'Leena AI', url: 'https://leena.ai/' },
+  alumniOf: { '@type': 'CollegeOrUniversity', name: 'Delhi Technological University', url: 'https://dtu.ac.in/' },
   address: { '@type': 'PostalAddress', addressLocality: 'Delhi NCR', addressCountry: 'IN' },
   sameAs: [site.links.github, site.links.linkedin, site.links.devto],
 };

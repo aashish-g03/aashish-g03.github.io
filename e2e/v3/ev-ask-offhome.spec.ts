@@ -88,7 +88,7 @@ test('on /projects/ with a detail open, an in-place ask closes it, fills the lea
   await hydrated(page);
   await page.evaluate(() => ((window as unknown as { __doc: number }).__doc = 1));
   const before = await page.evaluate(() => history.length);
-  await page.locator('[data-testid=board] a[data-slug=crewmate]').click();
+  await page.locator('[data-testid=board] .pc[data-slug=crewmate]').click();
   await page.waitForURL('**/projects/crewmate/');
   await expect(page.locator('html')).toHaveAttribute('data-detail', 'crewmate');
   // Every v3:detail the board says, in order: the close must come before the new open.

@@ -351,7 +351,13 @@ export function createMachine(root: HTMLElement | null, opts: { route: Route }):
   }
 
   // ---- the morph: none on the first paint; none under reduced motion (§3.3), and a running one ends at once ----
-  const morphOn = (on: boolean) => root.classList.toggle('morph', on);
+  // Mirrored on the chrome (`data-morph`) for the transcript's padding tween: a `.chrome:has(> .composer.morph)` rule made
+  // the chrome a :has() anchor, and every :has()-relevant change below it (a word's data-on, each frame of a stream)
+  // re-matched its subtree (U103).
+  const morphOn = (on: boolean) => {
+    root.classList.toggle('morph', on);
+    root.closest('.chrome')?.toggleAttribute('data-morph', on);
+  };
   let raf = requestAnimationFrame(() => {
     raf = 0;
     morphOn(!motion.reduced());

@@ -5,11 +5,11 @@ import { phoneFlat } from './pixels';
 
 /**
  * R4's load order (§3.2, §11.3): on `/`, the last LCP entry before any input is the hero text, and nothing lazy (the
- * hero-three, glyphs and router chunks, any GIF or video, any deferred image of Task 26b) starts loading before it. No input is sent at all, so the
+ * hero-three, glyphs and router chunks, the reveal's code face, any GIF or video, any deferred image of Task 26b) starts loading before it. No input is sent at all, so the
  * hero engine loads on its idle trigger. `@timing`: AC power, one worker (§11.2).
  */
 
-const LAZY_BASE = /\/_v3\/(hero-three|glyphs|router)\.|\.(gif|mp4|webm)(\?|$)/;
+const LAZY_BASE = /\/_v3\/(hero-three|glyphs|router)\.|JetBrainsMono|\.(gif|mp4|webm)(\?|$)/;
 /**
  * The engine's own lazy chunks (the composer's send and EmailJS, the hero's loader): every `/_v3/chunk.*` file other
  * than the engine's static imports.

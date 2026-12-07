@@ -20,8 +20,10 @@ const WIDE = '(min-width: 861px)';
  * `still`: the closing read, whose media stays on its finished frame. Its scenes, GIFs and pause controls are React's
  * (`DetailMedia`; the engine never writes inside the board, §9.2).
  */
-export function Detail({ slug, open, live = false, still = false }: { slug: ProjectSlug; open: boolean; live?: boolean; still?: boolean }) {
+export function Detail({ slug, open, live = false, still = false, h1 = false }: { slug: ProjectSlug; open: boolean; live?: boolean; still?: boolean; h1?: boolean }) {
   const p = projectBySlug(slug);
+  // The project's own page (a direct load of /projects/<slug>/) names it in its <h1>; a read opened over a board is an <h2>.
+  const T = h1 ? 'h1' : 'h2';
   const root = useRef<HTMLElement>(null);
   const media = useDetailMedia(root, slug, { live, still });
   const firstImage = p.slides.findIndex((m) => m.kind !== 'scene');
@@ -99,9 +101,9 @@ export function Detail({ slug, open, live = false, still = false }: { slug: Proj
             script-written height, no layout shift: gate:lh CLS). At bp-drawer and below it is `display: contents`. */}
         <div className="dsc-copy">
         {/* --lw: the longest word's letters, so CSS sizes the title to keep it on one line (U45). */}
-        <h2 className="dsc-t" id={`dsc-t-${slug}`} style={{ '--lw': Math.max(...p.title.split(' ').map((w) => w.length)) } as CSSProperties}>
+        <T className="dsc-t" id={`dsc-t-${slug}`} style={{ '--lw': Math.max(...p.title.split(' ').map((w) => w.length)) } as CSSProperties}>
           <Letters text={p.title} />
-        </h2>
+        </T>
         <div className="dsc-side">
           <p className="dsc-sum">{p.sum}</p>
           <div className="dsc-pills">

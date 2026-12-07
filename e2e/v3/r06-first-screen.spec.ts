@@ -12,9 +12,10 @@ const relLum = (d: Uint8Array, i: number) => 0.2126 * lin(d[i]) + 0.7152 * lin(d
 const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 
 /**
- * Rendered contrast (§3.3, LR-R2): the hero text is drawn in difference with inverted tokens (#DEDEDD on #EEF1F4), so
- * axe and every DOM check read the declared colour, not what paints. This reads the pixels: the ground is the commonest
- * colour in the element's box, the text is its pixel of highest contrast against it, and the result is their WCAG ratio.
+ * Rendered contrast (§3.3, LR-R2): over the live reveal the hero text is drawn in difference with inverted tokens
+ * (#DEDEDD on #EEF1F4), so axe and every DOM check read the declared colour, not what paints. This reads the pixels:
+ * the ground is the commonest colour in the element's box, the text is its pixel of highest contrast against it, and
+ * the result is their WCAG ratio.
  */
 async function renderedContrast(page: Page, loc: Locator): Promise<number> {
   const { data: d } = decode(await capture(page, (await loc.boundingBox())!));
@@ -151,15 +152,18 @@ test('the hero text renders at 4.5:1 or more on the ground @d1440 @t390', async 
   for (const [what, loc] of heroItems(page)) expect(await renderedContrast(page, loc), what).toBeGreaterThanOrEqual(4.5);
 });
 
-test('a broken blend is caught: the hero as a stacking context over the flat mark reads below 4.5:1 @d1440 @t390', async ({ page }) => {
-  // The live control for the test above. With the reveal's canvas inside the hero, a stacking context on the hero still
-  // blends against the canvas; the blend can only break over the flat mark (no WebGL2, reduced motion, the phone
-  // fallback), so the control runs there, under reduced motion.
+test('a broken switch is caught: the inverted tokens painted without the blend read below 4.5:1 @d1440 @t390', async ({ page }) => {
+  // The live control for the test above. Over the flat mark the text is solid ink; only over the live reveal is it drawn
+  // in difference, in inverted tokens. The way that breaks is the inverted tokens painting with no blend (light on
+  // light), so the control forces exactly that, under reduced motion (the flat mark).
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   await page.evaluate(() => document.fonts.ready);
   await hideChrome(page);
-  await page.addStyleTag({ content: '[data-testid=hero] { isolation: isolate; }' });
+  await page.addStyleTag({
+    content:
+      '[data-testid=hero-copy] { --ink: #dededd; --sec: #b1aca4; --ul: rgba(222, 222, 221, 0.3); mix-blend-mode: normal !important; }',
+  });
   for (const [what, loc] of heroItems(page)) expect(await renderedContrast(page, loc), what).toBeLessThan(4.5);
 });
 
@@ -178,14 +182,17 @@ test('the hero text renders at 4.5:1 or more over the dark reveal @d1440 @d1024 
   await page.locator('[data-testid=hero-mark] canvas.in').waitFor({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
   await hideChrome(page);
+  // The drum's view takes the pointer (a hover pauses it), so a stroke through it never reaches the canvas; above it,
+  // the phone trail's solid core (U96: uR .06, ~25 px at 844) no longer reaches the line. The view gives the pointer
+  // to the canvas here, so the drum's stroke runs through its centre like the text's. Nothing it paints changes.
+  await page.addStyleTag({ content: '.hero-drum-view { pointer-events: none !important; }' });
   await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 2000); // past the 1.4 s settle
   // The baseline: each element on the plain ground (the canvas at rest), read the same way.
   const ground = new Map<string, Awaited<ReturnType<typeof contrastOver>>>();
   for (const [what, loc] of heroItems(page)) ground.set(what, await contrastOver(page, loc));
   for (const [what, loc] of heroItems(page)) {
     // One deterministic stroke under the text, one frame per step. A link takes its own pointer events, so its stroke
-    // runs just above its box, inside the trail's solid core (half its radius, ≥ 33 px) of the text's centre line.
-    // The drum's view takes the pointer too (a hover-capable pointer pauses it), so its stroke runs just above the view.
+    // runs just above its box, inside the trail's solid core (half its radius) of the text's centre line.
     const b = (await loc.boundingBox())!;
     const own = await loc.evaluate((el) => {
       const v = el.closest('.hero-drum-view');
@@ -398,3 +405,41 @@ test('the scroll cue keeps 8 px from every hero link, or is not shown @d1440 @t3
   expect(r.near).toEqual([]);
   if (page.viewportSize()!.width < 360) expect(r.shown, 'below 360 px the cue is not shown').toBe(false);
 });
+
+// Item 2 (Dec 7): the hero copy was reported running off the right at 412 (a CLI headless window, which lays out at
+// Chrome's ~500 px minimum and crops). Held at every phone width, on the flat mark (reduced motion) and with the reveal
+// live: no page-wide overflow, every hero element (each drum face, shown or not) inside the viewport, and the scroll
+// cue 8 px clear of every hero link or not shown (U97: at 360 it lay 7 px into "Contact").
+for (const path of ['flat', 'reveal'] as const)
+  test(`the hero fits at 412/390/360/320, ${path} path @d1440`, async ({ page }) => {
+    test.skip(path === 'reveal' && phoneFlat, 'the phone flat mode has no reveal (§3.2)');
+    if (path === 'flat') await page.emulateMedia({ reducedMotion: 'reduce' });
+    for (const w of [412, 390, 360, 320]) {
+      await page.setViewportSize({ width: w, height: w === 320 ? 640 : 844 });
+      await page.goto('/');
+      await engineOn(page);
+      await page.evaluate(() => document.fonts.ready);
+      if (path === 'reveal') await expect(page.locator('[data-canvas-host] canvas.in'), `${w}: the reveal is live`).toHaveCount(1);
+      else await expect(page.locator('[data-canvas-host] canvas'), `${w}: the flat mark`).toHaveCount(0);
+      const r = await page.evaluate(() => {
+        const W = innerWidth;
+        const out = [...document.querySelectorAll('[data-testid=hero-copy] *')].flatMap((el) => {
+          const b = el.getBoundingClientRect();
+          if (!b.width || (b.left >= -0.5 && b.right <= W + 0.5)) return [];
+          return [`${(el.textContent ?? '').trim().slice(0, 24)} [${Math.round(b.left)}, ${Math.round(b.right)}]`];
+        });
+        const c = document.querySelector('[data-testid=hero-cue]')!.getBoundingClientRect();
+        const near = !c.width
+          ? []
+          : [...document.querySelectorAll('[data-testid=hero-copy] :is(.hero-lk a, .hero-jl a)')].flatMap((a) => {
+              const l = a.getBoundingClientRect();
+              const d = Math.max(l.left - c.right, c.left - l.right, l.top - c.bottom, c.top - l.bottom, 0);
+              return d < 8 ? [`${(a.textContent ?? '').trim()} ${Math.round(d)} px`] : [];
+            });
+        return { sw: document.documentElement.scrollWidth, W, out, near };
+      });
+      expect(r.sw, `${w}: page-wide overflow`).toBeLessThanOrEqual(r.W);
+      expect(r.out, `${w}: hero elements outside the viewport`).toEqual([]);
+      expect(r.near, `${w}: the cue within 8 px of a link`).toEqual([]);
+    }
+  });

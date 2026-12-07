@@ -209,8 +209,20 @@ const IN_PLAY = ['typing', 'send', 'flight', 'agent', 'heading'].map((b) => `[da
  * its section on to `stream` (`headTaken`).
  */
 export function beatEl(): HTMLElement | null {
-  return job?.u.el ?? (live ? document.querySelector<HTMLElement>(IN_PLAY) : null);
+  if (job) return job.u.el;
+  if (!live || !inPlay) return null;
+  // Read again only after a change to an attribute the query depends on, delivered or still pending (`takeRecords`): the
+  // query's answer at every call, without a document-wide query on every frame of a gap (U103).
+  if (inPlay.mo.takeRecords().length) inPlay.stale = true;
+  if (inPlay.stale) {
+    inPlay.stale = false;
+    inPlay.el = document.querySelector<HTMLElement>(IN_PLAY);
+  }
+  return inPlay.el;
 }
+
+/** `beatEl`'s gap answer as last read, and the watch on `data-beat` (and `data-sec`) that marks it stale; while mounted. */
+let inPlay: { el: HTMLElement | null; stale: boolean; mo: MutationObserver } | null = null;
 
 /**
  * The job is a head unit waiting under S3 until its box is in view (§7.4.4 invariant 6): it plays nothing and asks for
@@ -351,6 +363,8 @@ export const mount: Mount = (doc) => {
   const knob = doc.querySelector<HTMLElement>('[data-testid=knob]');
   const motion = use('motion');
   const layout = use('layout');
+  /** U101: a phone or tablet (no helper elsewhere in the engine; hero-load and composer read it the same way). */
+  const coarse = matchMedia('(pointer: coarse)');
   /** The wow-pacing switches (§7.4.8), read once per mount from the URL. */
   const P = pacing();
   // S6: the stream as a flow and its soft edge (globals.css, `html[data-flow]`, `html[data-edge]`).
@@ -526,6 +540,20 @@ export const mount: Mount = (doc) => {
   const waits = (u: Unit) => P.s3 && u.sec !== fqSec && !quickNow && !endNow && !!u.h && vTop(u) >= m!.A - IN_VIEW;
   /** A head unit waits this frame (S3): no next frame is asked for; the visitor's next scroll brings one. */
   let parked = false;
+  /**
+   * U101 (owner, Dec 7; §7.4.4 invariant 6): on a coarse pointer, a unit whose turn has come with under half of it above
+   * the composer's top A (half the band's span, for one taller than the band, so a tall one can still play). While the
+   * visitor scrolls it waits (`defer`): the scroll is bringing it into view, and it plays once half shows. Stopped (600 ms,
+   * as idle completion), or at the page's end, it is written at once; so a stopped reader never sees part of it left
+   * pending (R7), and nothing waits for good. A head wholly under the band still waits under S3 first (`waits`).
+   */
+  const hidden = (u: Unit) => {
+    if (!coarse.matches || !u.h) return false;
+    const top = vTop(u);
+    const shown = Math.max(0, Math.min(top + u.h, m!.A) - Math.max(top, 0));
+    return shown < 0.5 * Math.min(u.h, m!.A - m!.top);
+  };
+  const defer = (u: Unit) => scrubbing && !endNow && hidden(u);
 
   // ---- the composer's overlay line and knob ----
   function resetPlate() {
@@ -586,7 +614,8 @@ export const mount: Mount = (doc) => {
     const h = hOf.get(j.u.sec);
     if (!h || state(h.el) === 'written') return;
     if (!j.head) {
-      if (waits(h)) return;
+      // U101: one mostly behind the composer does not rise here; the queue's heading job writes it.
+      if (waits(h) || hidden(h)) return;
       setEngAttr(h.el, 'data-b', 'playing');
       j.head = { u: h, words: [...h.el.querySelectorAll<HTMLElement>('h2 [data-w]')], i: 0, t0: t };
     }
@@ -594,6 +623,22 @@ export const mount: Mount = (doc) => {
     const dt = t - hd.t0 - HEAD.pre;
     while (hd.i < hd.words.length && dt >= hd.i * HEAD.per) setEngAttr(hd.words[hd.i++], 'data-on', '');
     if (dt >= (hd.words.length - 1) * HEAD.per + HEAD.post) write(h);
+  }
+  /**
+   * U101: a typed question whose bubble is mostly behind the composer lands written: the bar cleared, its bubble written,
+   * and, in the short chain, its agent line final (as at SEND). The queue goes on to the agent line and the heading.
+   */
+  function qAtOnce(j: Extract<Job, { kind: 'q' }>): boolean {
+    resetPlate();
+    from = to = null;
+    const a = agentOf.get(j.u.sec);
+    if (short(j.u.sec) && a && state(a.el) !== 'written') {
+      setEngAttr(a.el, 'data-phase', 'final');
+      write(a);
+    }
+    write(j.u);
+    headTaken(j);
+    return true;
   }
   /** The question's head (bubble, agent line, heading) written at once (§7.6.2). */
   function writeHead(q: Unit) {
@@ -609,8 +654,17 @@ export const mount: Mount = (doc) => {
    * panels module, so it needs no release. The landing, jump and skip holds keep their own release rules.
    */
   let queueWait: number | null = null;
+  /**
+   * The unit the wait is for (U99): a wait begun for one unit and never spent (it was written from outside, or the queue
+   * returned before the gate) is not the next unit's, which would otherwise start at once under an open still growing.
+   * Null after a release, which the next unit at the gate keeps.
+   */
+  let queueFor: Unit | null = null;
   function releaseHolds() {
-    if (queueWait !== null) queueWait = -1e9;
+    if (queueWait !== null) {
+      queueWait = -1e9;
+      queueFor = null;
+    }
   }
   /** Everything of the playing beat written at once (a board detail opened, §9.4). */
   function writeBeat() {
@@ -756,6 +810,10 @@ export const mount: Mount = (doc) => {
               parked = true;
               return false;
             }
+            // U101: its bubble mostly behind the composer: it waits typed while the visitor scrolls it up, else it lands
+            // written, with no SEND or flight.
+            if (defer(j.u)) return false;
+            if (hidden(j.u)) return qAtOnce(j);
             j.phase = 'send';
             j.t0 = t;
             setBeat(sec, 'send');
@@ -777,6 +835,7 @@ export const mount: Mount = (doc) => {
           const dt = t - j.t0;
           if (dt >= SEND.dash) knob?.classList.add('press');
           if (dt < SEND.dash + SEND.after) return false;
+          if (hidden(j.u)) return qAtOnce(j);
           // The flight: the overlay line itself travels to its bubble (no node is made).
           j.phase = 'flight';
           j.t0 = t;
@@ -819,6 +878,14 @@ export const mount: Mount = (doc) => {
             parked = true;
             return false;
           }
+          // U101: mostly behind the composer, it waits while the visitor scrolls it up, else it shows final.
+          if (defer(j.u)) return false;
+          if (hidden(j.u)) {
+            setEngAttr(j.u.el, 'data-phase', 'final');
+            write(j.u);
+            headTaken(j);
+            return true;
+          }
           j.go = true;
           j.t0 = t;
           setEngAttr(j.u.el, 'data-b', 'playing');
@@ -844,6 +911,13 @@ export const mount: Mount = (doc) => {
             parked = true;
             return false;
           }
+          // U101: mostly behind the composer, it waits while the visitor scrolls it up, else it shows written.
+          if (defer(j.u)) return false;
+          if (hidden(j.u)) {
+            write(j.u);
+            headTaken(j);
+            return true;
+          }
           j.go = true;
           j.t0 = t;
         }
@@ -868,11 +942,20 @@ export const mount: Mount = (doc) => {
    * A visitor's own question holds the beats (U24): from its turn's start (its agent line's phase) until it is done,
    * and while FORM is open. Read from the DOM and the machine, so the lazy ask chunk needs no hook here.
    */
+  /**
+   * The composer and the ask slots, found once (static server HTML) and found again only if one has left the document: a
+   * document-wide query for each on every frame of a stream was most of this hold's cost (U103).
+   */
+  let composerEl: Element | null = null;
+  let slots: Element[] = [];
   function askHolds(): boolean {
     // FORM outside the Contact zone (an ask's, or a key's): the zone's own FORM is Contact's flow, never a hold.
-    const root = doc.querySelector('[data-testid=composer]');
-    if (has('machine') && use('machine').state() === 'form' && !root?.hasAttribute('data-inc')) return true;
-    return !!doc.querySelector('[data-ask-slot] details.agent[data-phase]');
+    if (has('machine') && use('machine').state() === 'form') {
+      if (!composerEl?.isConnected) composerEl = doc.querySelector('[data-testid=composer]');
+      if (!composerEl?.hasAttribute('data-inc')) return true;
+    }
+    if (!slots.length || slots.some((s) => !s.isConnected)) slots = [...doc.querySelectorAll('[data-ask-slot]')];
+    return slots.some((s) => !!s.querySelector('details.agent[data-phase]'));
   }
 
   /**
@@ -1033,14 +1116,34 @@ export const mount: Mount = (doc) => {
       // once its own hold has run out (polish batch 3).
       // Not while a finger drags at reading speed (R7): the visitor reads as they scroll, so the question follows the scroll.
       const pw = waitingOpen() && !(scrubbing && !quickNow && touchDown());
-      if ((opening() || pw) && !(quickNow && !pw) && !(u.kind === 'q' && scrubbing && !pw)) {
+      // A quick visitor is not held by an open below it, but is by one above it (U99): that growth pushes the unit down, and
+      // a phone's next swipe pauses the tween in its touch window and resumes it after, so a unit started there played
+      // and was written ~550–1,300 px below the screen.
+      const above = opening(u.el);
+      if ((opening() || pw) && !(quickNow && !pw && !above) && !(u.kind === 'q' && scrubbing && !pw)) {
+        if (queueFor && queueFor !== u) queueWait = null;
         queueWait ??= t;
+        queueFor = u;
         if (t - queueWait < PANEL_QUEUE) {
           request();
           return;
         }
       }
       queueWait = null;
+      queueFor = null;
+      // U101: an answer or a panel's grow-in whose turn comes mostly behind the composer waits while the visitor scrolls
+      // it up (a frame each frame, so the stop is seen), else it is written at once. Its section then reads `stream`, as
+      // after a head taken from outside, so no hold reads a head phase left behind.
+      if ((u.kind === 'p' || u.kind === 'panel') && defer(u)) {
+        request();
+        return;
+      }
+      if ((u.kind === 'p' || u.kind === 'panel') && hidden(u)) {
+        const sec = secEl(u.sec);
+        if (sec && sec.getAttribute('data-beat') !== 'done') setBeat(sec, 'stream');
+        write(u);
+        continue;
+      }
       job = start(u);
     }
   }
@@ -1334,9 +1437,16 @@ export const mount: Mount = (doc) => {
   if (reduced) writeAll();
 
   const unregister = register({ name: 'beats', read, write: writeFrame });
+  const watchBeat = new MutationObserver(() => {
+    if (inPlay) inPlay.stale = true;
+  });
+  watchBeat.observe(doc.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-beat', 'data-sec'] });
+  inPlay = { el: null, stale: true, mo: watchBeat };
 
   return () => {
     unregister();
+    watchBeat.disconnect();
+    if (inPlay?.mo === watchBeat) inPlay = null;
     doc.removeEventListener('focusin', onFocus);
     watch.dispose();
     doc.removeEventListener('click', onClick, true);

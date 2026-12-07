@@ -14,6 +14,8 @@ const SLUG = 'crewmate';
 export const board = (page: Page) => page.getByTestId('board');
 export const card = (page: Page, slug = SLUG) => page.getByTestId(`board-card-${slug}`);
 export const row = (page: Page, slug = SLUG) => page.getByTestId(`list-row-${slug}`);
+/** A card's link (its title, stretched over the card, List.tsx): what takes focus; the card box is what moves. */
+export const cardLink = (page: Page, slug = SLUG) => card(page, slug).locator('a');
 /** The open detail layer (the board's; a direct load's is server-rendered in place). */
 export const layer = (page: Page) => page.getByTestId('detail-layer');
 export const v3State = (page: Page) => page.evaluate(() => (history.state as { __v3?: unknown } | null)?.__v3 ?? null);
@@ -157,7 +159,7 @@ const cardScenarios = (w: Where): Scenario[] => [
     applies: ['desktop'],
     async run({ page }: Ctx) {
       await atBoard(page, w);
-      await card(page).focus();
+      await cardLink(page).focus();
       await page.keyboard.press('Enter');
       await expectOpen(page);
     },
@@ -185,13 +187,13 @@ const cardScenarios = (w: Where): Scenario[] => [
         const at = () => board(page).evaluate((b) => Math.round(b.getBoundingClientRect().top));
         const y0 = await at();
         await close();
-        await expectClosed(page, card(page));
+        await expectClosed(page, cardLink(page));
         // Its own entry consumed (one Back's worth), the page where it was, and focus kept through Next's commit.
         await expect.poll(() => v3State(page), `${name}: back on the entry before`).toBeNull();
         expect(await page.evaluate(() => location.pathname), `${name}: the URL`).toBe(where(w));
         await page.waitForTimeout(600);
         expect(Math.abs((await at()) - y0), `${name}: the board where it was`).toBeLessThanOrEqual(2);
-        await expect(card(page), `${name}: focus still on the card`).toBeFocused();
+        await expect(cardLink(page), `${name}: focus still on the card`).toBeFocused();
       }
       expect(errors()).toEqual([]);
     },
@@ -331,7 +333,7 @@ export const boardScenarios: Scenario[] = [
         await expect(layer(page), `${name} 1: the detail closes`).toHaveCount(0);
         await expect(take, `${name} 1: the takeover stays`).toHaveAttribute('data-open', '');
         await expect.poll(() => v3State(page)).toEqual({ kind: 'take', art: 'board' });
-        await expect(take.locator(`[data-testid=board-card-${SLUG}]`), `${name} 1: focus back on the card`).toBeFocused();
+        await expect(take.locator(`[data-testid=board-card-${SLUG}] a`), `${name} 1: focus back on the card`).toBeFocused();
         await step();
         await expect(take, `${name} 2: the takeover closes`).not.toHaveAttribute('data-open', '');
         await expect.poll(() => v3State(page)).toBeNull();
@@ -353,7 +355,7 @@ export const boardScenarios: Scenario[] = [
         await dragTo(page, card(page), await centre(page.getByTestId('scanner').locator('.slot')));
         await expectOpen(page);
         await page.keyboard.press('Escape');
-        await expectClosed(page, card(page));
+        await expectClosed(page, cardLink(page));
         await expect.poll(() => v3State(page)).toBeNull();
         // A miss: Handoff Graph moved a little on the board stays where it was dropped (no spring back).
         const h = card(page, 'handoff-graph');

@@ -28,10 +28,13 @@ async function intent(page: Page) {
   await page.mouse.move(m.x + m.width / 2 + 8, m.y + m.height / 2 + 4);
 }
 
-/** Records every request for the reveal's chunk from now on: with no request, no reveal can ever start. */
+/**
+ * Records every request for the reveal's downloads from now on: its chunk (with no request, no reveal can ever start)
+ * and its code face, which starts beside the chunk once the probe has passed, so the flat path asks for neither.
+ */
 function heroThree(page: Page): () => string[] {
   const seen: string[] = [];
-  page.on('request', (r) => void (/\/_v3\/hero-three\./.test(r.url()) && seen.push(r.url())));
+  page.on('request', (r) => void (/\/_v3\/hero-three\.|JetBrainsMono/.test(r.url()) && seen.push(r.url())));
   return () => [...seen];
 }
 
@@ -183,6 +186,23 @@ test('the canvas replaces the flat mark after load and intent, in the same box @
   for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - 0xee) + Math.abs(d[i + 1] - 0xf1) + Math.abs(d[i + 2] - 0xf4) > 30) off++;
   const ground = off / (d.length / 4);
   expect(ground, 'share of the box centre drawn by the mark').toBeGreaterThan(0.1);
+});
+
+// The code face is fetched beside the reveal's chunks, not after them (three fetches in parallel, not in series): its
+// request starts before hero-three has finished arriving, and only once.
+test('the code face loads beside the reveal chunks, once @d1440', async ({ page }) => {
+  await page.goto('/?loop=0');
+  await revealIn(page);
+  const r = await page.evaluate(() =>
+    (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .filter((e) => /\/_v3\/hero-three\.|JetBrainsMono/.test(e.name))
+      .map((e) => ({ font: /JetBrainsMono/.test(e.name), start: e.startTime, end: e.responseEnd })),
+  );
+  const font = r.filter((e) => e.font),
+    three = r.filter((e) => !e.font);
+  expect(font.length, 'code face requests').toBe(1);
+  expect(three.length, 'hero-three requests').toBe(1);
+  expect(font[0].start, 'the face starts before hero-three has arrived').toBeLessThan(three[0].end);
 });
 
 test('the 3D mark reports the flat mark box (test build) @d1440 @t390', async ({ page }, testInfo) => {
@@ -600,4 +620,46 @@ test('reduced motion: no canvas @rm1440', async ({ page }) => {
   await expect(page.locator(CANVAS)).toHaveCount(0);
   await expect(page.locator(`${MARK} svg.flat`)).toBeVisible();
   expect(errors()).toEqual([]);
+});
+
+// U96 (owner, Dec 7: "the reveal should be on the scale of phones"): the phone code em was max(44, .15W), so every code
+// row ran past the right edge from 320 to 412 px, in the idle sweep and the tap reveal alike (one code block). Each
+// row now ends inside W − 16 and starts at .08W. The test build reports the block's box (__v3.heroCode).
+test('the phone and tablet code rows fit the screen at 820/768/412/390/360/320 (test build) @d1440', async ({ page }) => {
+  test.skip(phoneFlat, 'the phone flat mode has no reveal (§3.2)');
+  needRef();
+  // Portrait tablets take the phone layout too (aspect < .8): .055W uncapped there (owner, Dec 7: 768 → ~42 px).
+  for (const [w, h] of [[820, 1180], [768, 1024], [412, 844], [390, 844], [360, 844], [320, 640]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(`${REF}/`);
+    await revealIn(page);
+    const c = await page.evaluate(() =>
+      (window as unknown as { __v3: { heroCode(): { left: number; right: number; em: number; W: number } | null } }).__v3.heroCode(),
+    );
+    expect(c, `${w}: the reveal reports its code box`).not.toBeNull();
+    expect(c!.W, `${w}: canvas width`).toBe(w);
+    expect(c!.left, `${w}: the code starts at .08W`).toBeGreaterThanOrEqual(w * 0.08 - 1);
+    expect(c!.right, `${w}: the longest code row ends inside W − 16 (em ${c!.em.toFixed(1)})`).toBeLessThanOrEqual(w - 16);
+    if (w > 600) expect(c!.em, `${w}: a tablet's em is .055W, not the phone cap`).toBeCloseTo(w * 0.055, 1);
+  }
+});
+
+// U105 (restores the owner's U92 ruling): on a phone the reveal draws only crewmate's three code lines, so no code row
+// sits under the hero text. Since U96's smaller em, the two rows after the gap ("WHERE l.added_at…") fell under the text
+// on a tap at 320 and 412. One code texture serves the idle sweep and the tap reveal, so its box covers both states.
+test('on a phone no code row sits under the hero text at 320–600 (test build) @d1440', async ({ page }) => {
+  test.skip(phoneFlat, 'the phone flat mode has no reveal (§3.2)');
+  needRef();
+  for (const [w, h] of [[320, 640], [360, 740], [390, 844], [412, 915], [480, 860], [600, 960]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.goto(`${REF}/`);
+    await revealIn(page);
+    const c = await page.evaluate(
+      () =>
+        (window as unknown as { __v3: { heroCode(): { bottom: number; textTop: number | null; em: number } | null } }).__v3.heroCode(),
+    );
+    expect(c, `${w}: the reveal reports its code box`).not.toBeNull();
+    expect(c!.textTop, `${w}: the phone layout found the hero text`).not.toBeNull();
+    expect(c!.bottom, `${w}: the last code row ends above the hero text (em ${c!.em.toFixed(1)})`).toBeLessThanOrEqual(c!.textTop! + 1);
+  }
 });

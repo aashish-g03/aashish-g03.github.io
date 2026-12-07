@@ -170,7 +170,8 @@ html.js .nojs-only {
   .chrome:not([data-route='home']) > main {
     padding-bottom: 248px;
   }
-  html:has(.chrome:not([data-route='home'])) {
+  /* Child combinators: the :has() checks body's children, not the whole page, each time html's :has() state is re-read. */
+  html:has(> body > .chrome:not([data-route='home'])) {
     scroll-padding-bottom: 248px;
   }
 }
@@ -465,13 +466,21 @@ html.js .nojs-only {
 .chrome > main:has(> [data-testid='transcript']) {
   padding-bottom: 0;
 }
+/* --pad is the transcript's alone (no descendant reads it): not inherited, so the composer's write of it restyles the
+   transcript, not the ~1,300 elements under it (U103: an 80–140 ms recalc as the composer morphed at Contact). */
+@property --pad {
+  syntax: '*';
+  inherits: false;
+}
 [data-testid='transcript'] {
   padding-bottom: calc(var(--pad, 176px) + 24px);
   /* --strip-pad: the filmstrip's 48 px while it shows (§5.3; the strip module's), outside the padding's tween, so a show
      or hide changes the page's height once, not on every frame of 450 ms. */
   margin-bottom: var(--strip-pad, 0px);
 }
-.chrome:has(> .composer.morph) [data-testid='transcript'] {
+/* The chrome's data-morph mirrors the composer's .morph (machine.ts): no :has() on the chrome, whose subtree every
+   :has()-relevant change below it re-matched (U103). */
+.chrome[data-morph] [data-testid='transcript'] {
   transition: padding-bottom 0.45s var(--ease2);
 }
 /* The panel module owns compensation for height changes above the reading position (§9.3): no browser anchoring. */
@@ -850,30 +859,35 @@ p.agent {
 .art {
   margin: 24px 0 0;
 }
-/* Panels and the worklog break out of the prose column to the panel slot (§5.1); the award grid stays in the column. */
+/* Panels and the worklog break out of the prose column to the panel slot (§5.1); the award list stays in the column. */
 .art {
   width: var(--slot);
   margin-left: calc((var(--col) - var(--slot)) / 2);
 }
+/* Awards (§7.10; owner, 2026-12-07, the advisor's pick, replacing the Dec 5 three-card grid): one list row per award,
+   newest first, the picture on the left in the photo cards' 804 × 549 frame at 232 px (the old card's width, so its
+   srcset sizes hold), the text on the right. A row is as tall as the taller of its frame and its text; the frame keeps
+   its ratio at the row's top, so its box is reserved before the picture loads (r13: no shift). The card clips to its
+   own corners, so the frame's square bottom-left never pokes past the card's when the two are one height. */
 .awards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 20px;
-  /* PB6 U49 (rating 2, raters #7; coordinator batch 6, reverting the owner's 19:46 one-height row): each card keeps its
-     own height, tops aligned, so no card shows a ~160 px hole under its last line (G16 again). */
-  align-items: start;
 }
 .aw {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   border-radius: 12px;
+  overflow: clip;
   background: var(--surface);
   box-shadow: 0 0 0 1px var(--hair);
 }
 .aw-m {
   flex: none;
-  border-radius: 12px 12px 0 0;
+  align-self: flex-start;
+  width: 232px;
+  border-radius: 12px 0 0 0;
   overflow: hidden;
   aspect-ratio: 804/549;
   background: #000;
@@ -885,11 +899,10 @@ p.agent {
   object-fit: cover;
 }
 /* A certificate shows whole, from its logo to its date line, on the frame's black ground (the owner's award brief:
-   contain, no crop, no paint-in). On desktop the frame is the photo cards' 804 × 549 box (uiux Pass 15: so the three
-   cards' text starts on one line), the picture contained at least 8 px inside it: contain keeps its 800 × 609 ratio, so
-   the frame's wider ratio gives the sides more ground (~22 px at 1440) than the top and bottom (8 px); an even margin
-   would need the picture's own ratio. On phones the frame is as tall as the picture, at the card's top, with an even
-   4 px margin (rnext review M-2). */
+   contain, no crop, no paint-in). In a row the frame is the photo rows' 804 × 549 box, the picture contained at least
+   8 px inside it: contain keeps its 800 × 609 ratio, so the frame's wider ratio gives the sides more ground (~22 px)
+   than the top and bottom (8 px). On phones the frame is as tall as the picture, at the card's top, with an even 4 px
+   margin (rnext review M-2). */
 .aw-m[data-fit='contain'] img {
   box-sizing: border-box;
   padding: 8px;
@@ -899,48 +912,32 @@ p.agent {
 .aw-m picture {
   display: contents;
 }
-@media (max-width: 860px) {
-  /* A2b: a picture whose whole must show on phones (the HackerRank certificate) is contained in the 128 px column, on
-     the frame's black, which matches its own ground. */
+/* Phones (under 600 px; owner, 2026-12-07): the 128 px thumbnail column, the text beside and below it. Rows hold from
+   600 px, where the text beside a 232 px picture is still >= 304 px wide and Football's two links share a line; under
+   it the thumbnail keeps the text column wide enough to read. AwardCards' PHONE query is this one. */
+@media (max-width: 599px) {
+  .aw-m {
+    align-self: stretch;
+    width: 128px;
+    aspect-ratio: auto;
+    border-radius: 12px 0 0 12px;
+  }
+  /* A2b: a picture whose whole must show on phones (the HackerRank certificate) shows whole in the 128 px column. Owner,
+     2026-12-07: its frame is the picture's own height (128 × ~88, the certificate's 800 × 548), top-aligned on the
+     card's paper like the football's, so no black field stands above or below it. The ratio is set, so the box holds
+     its height before the picture loads (r13: no shift); contain absorbs the sizes' sub-pixel ratio differences. */
+  .aw-m[data-phone-fit='contain'] {
+    align-self: flex-start;
+    border-radius: 12px 0 0 0;
+  }
   .aw-m[data-phone-fit='contain'] img {
+    height: auto;
+    aspect-ratio: 800 / 548;
     object-fit: contain;
-  }
-  /* A2b: the football's phone crop (498 × 1018, from under the monitor's bezel: F1, batch D) keeps its cover fit, but its
-     box is never taller than the crop at the column's width: where the card runs taller (320, 360 px), the picture sits
-     at the column's foot under the box's black field, so cover never cuts the team names' sides. Where the card is
-     shorter (a wider phone or tablet, ~190 px at 768), cover keeps the crop's top: the scoreboard, the pitch trimmed
-     below. Out of flow, so the picture never sets the card's height (no hole under a short card's links, G16). */
-  .aw-m[data-phone-crop] {
-    position: relative;
-  }
-  .aw-m[data-phone-crop] img {
-    position: absolute;
-    left: 0;
-    bottom: 0;
-    max-height: calc(128px * 1018 / 498);
-    object-position: 50% 0;
   }
   .aw-m[data-fit='contain'] {
     align-self: flex-start;
     border-radius: 12px 0 0 0;
-  }
-  /* uiux Pass 19 pick (b) (batch E): at 360 px and under the card runs taller than the crop, and the box's black field
-     stood above the picture (~173 px at 320). There the frame is the picture's own height (128 × 262), top-aligned on
-     the card's paper, like the certificate's: an ordinary thumbnail, the text running down beside and below it. The
-     crop's ratio is set, so the box holds its height before the picture loads (r13: no shift). */
-  @media (max-width: 360px) {
-    .aw-m[data-phone-crop] {
-      align-self: flex-start;
-      background: transparent;
-      border-radius: 12px 0 0 0;
-    }
-    .aw-m[data-phone-crop] img {
-      position: static;
-      width: 100%;
-      height: auto;
-      max-height: none;
-      aspect-ratio: 498 / 1018;
-    }
   }
   .aw-m[data-fit='contain'] img {
     box-sizing: content-box;
@@ -949,10 +946,31 @@ p.agent {
     aspect-ratio: 800 / 609;
     padding: 4px;
   }
+  /* P1 (owner, 2026-12-07; uiux Pass 19 pick (b), was 360 px and under): at every phone width the football's frame is
+     its phone crop's own height (128 x 262), top-aligned on the card's paper, so no black field stands above the
+     picture and cover never cuts the scoreboard's words: an ordinary thumbnail, the text running down beside it. The
+     crop's ratio is set, so the box holds its height before the picture loads (r13: no shift). */
+  .aw-m[data-phone-crop] {
+    align-self: flex-start;
+    background: transparent;
+    border-radius: 12px 0 0 0;
+  }
+  .aw-m[data-phone-crop] img {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 498 / 1018;
+  }
+  /* Owner, 2026-12-07: on phones a card's links follow its text. Where a thumbnail is taller than the text (the
+     football's 262 px frame from ~430 px up), the paper left over sits under the links, beside the picture, not
+     between the text and its links. (.aw-t raises it over the base .aw-l rule, which comes later.) */
+  .aw-t .aw-l {
+    margin-top: 0;
+  }
 }
 .aw-t {
   display: flex;
   flex: 1;
+  min-width: 0;
   flex-direction: column;
   gap: 4px;
   padding: 14px 16px 16px;
@@ -981,7 +999,7 @@ p.agent {
 .aw-l {
   display: flex;
   flex-wrap: wrap;
-  /* 4.5 px, not the mockup's 4: in the column a card's two links stack, and each 24 px target (WCAG 2.5.8) then abuts the next. */
+  /* 4.5 px, not the mockup's 4: where a card's two links wrap, each 24 px target (WCAG 2.5.8) then abuts the next. */
   gap: 4.5px 16px;
   margin-top: auto;
   padding-top: 6px;
@@ -1036,18 +1054,6 @@ p.agent {
   }
   .sech .sub {
     font-size: 12px;
-  }
-  .awards {
-    grid-template-columns: 1fr;
-    align-items: start;
-  }
-  .aw {
-    flex-direction: row;
-  }
-  .aw-m {
-    width: 128px;
-    aspect-ratio: auto;
-    border-radius: 12px 0 0 12px;
   }
   .rows li {
     grid-template-columns: 1fr;
@@ -1137,7 +1143,8 @@ html.js .chrome[data-route='contact'] > main > .col {
   --card-pad: 8px;
   --r-card: calc(var(--r-face) + var(--card-pad));
 }
-.plist a {
+.plist .pc {
+  position: relative;
   display: grid;
   grid-template-columns: 120px minmax(0, 1fr);
   gap: 16px;
@@ -1149,8 +1156,28 @@ html.js .chrome[data-route='contact'] > main > .col {
   text-decoration: none;
   transition: background-color 0.16s;
 }
-.plist a:hover {
+.plist .pc:hover {
   background: var(--sunken);
+}
+/* The link is the title alone (SEO T6: its anchor text is the name, not the face's demo), stretched over the whole row or
+   card, so a press anywhere on it is the link, as when the box was the link. Its focus ring is the box's. */
+.plist .pc a {
+  color: inherit;
+  text-decoration: none;
+}
+.plist .pc a::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-card);
+}
+.plist .pc a:focus-visible {
+  outline: none;
+}
+/* The one focus ring (§3.3), on the box, where it was when the box was the link. */
+.plist .pc:has(a:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .plist .face {
   display: grid;
@@ -1233,7 +1260,7 @@ html.js .chrome[data-route='contact'] > main > .col {
   }
   /* The card's text block sits at its bottom (U35): with one card height, the spare space goes between the picture and
      the text, not under the text. */
-  html.js .board .plist a {
+  html.js .board .plist .pc {
     display: flex;
     flex-direction: column;
     box-sizing: border-box;
@@ -1253,27 +1280,27 @@ html.js .chrome[data-route='contact'] > main > .col {
     -webkit-touch-callout: none;
     transition: box-shadow 0.16s;
   }
-  html.js .board .plist a:hover {
+  html.js .board .plist .pc:hover {
     background: var(--surface);
     box-shadow:
       0 1px 0 var(--hair),
       0 0 0 1px var(--hair),
       0 14px 28px -14px rgba(16, 19, 23, 0.42);
   }
-  html.js .board .plist a:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
+  /* The stretched link covers the card: the card's grab cursor, not the link's pointer. */
+  html.js .board .plist .pc a {
+    cursor: inherit;
   }
-  html.js .board .plist li:nth-child(1) a {
+  html.js .board .plist li:nth-child(1) .pc {
     --rot: -5deg;
   }
-  html.js .board .plist li:nth-child(2) a {
+  html.js .board .plist li:nth-child(2) .pc {
     --rot: 4deg;
   }
-  html.js .board .plist li:nth-child(3) a {
+  html.js .board .plist li:nth-child(3) .pc {
     --rot: -3deg;
   }
-  html.js .board .plist li:nth-child(4) a {
+  html.js .board .plist li:nth-child(4) .pc {
     --rot: 5deg;
   }
   html.js .board .plist .face {
@@ -1288,10 +1315,10 @@ html.js .chrome[data-route='contact'] > main > .col {
   }
   /* Grab (Task 41; chat-detail.css): a held card's shadow deepens, and settles once the magnet has it. A finger scrolls
      the page over a card until it holds still (the 280 ms hold). */
-  html.js .board .plist a {
+  html.js .board .plist .pc {
     touch-action: pan-y;
   }
-  html.js .board .plist a[data-lift] {
+  html.js .board .plist .pc[data-lift] {
     cursor: grabbing;
     z-index: 7;
     position: relative;
@@ -1301,12 +1328,12 @@ html.js .chrome[data-route='contact'] > main > .col {
       0 10px 18px -12px rgba(16, 19, 23, 0.3);
     transition: box-shadow 0.22s cubic-bezier(0.625, 0.05, 0, 1);
   }
-  html.js .board .plist a[data-lift][data-latched] {
+  html.js .board .plist .pc[data-lift][data-latched] {
     box-shadow:
       0 0 0 1px var(--hair),
       0 6px 12px -8px rgba(16, 19, 23, 0.35);
   }
-  html.js .board .plist a[style*='z-index'] {
+  html.js .board .plist .pc[style*='z-index'] {
     position: relative;
   }
   /* The scan line (§7.13.1; owner recording 0d): 2 px of accent across the whole slot with a 24 px soft band trailing it,
@@ -2311,15 +2338,28 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
     justify-content: flex-end;
     margin-top: 8px;
   }
+  /* Slides top-aligned, so a shorter caption never moves its slide: the track is the tallest slide-and-caption tall, and
+     the strip keeps that height as the slides change. */
   .dsc-track {
     height: auto;
     gap: 12px;
+    align-items: flex-start;
+  }
+  /* A caption shows in full here, on as many lines as it needs (owner, Dec 7: at 320 the two-line clamp cut crewmate's
+     "Gemini in 75 s."). */
+  .dcap {
+    height: auto;
+    display: block;
+    -webkit-line-clamp: none;
+    overflow: visible;
   }
   .dsc-copy {
     display: contents;
   }
+  /* A grid item keeps `min-width: auto`: on WebKit a GIF slide's width grew the column past the screen (U102). */
   .dsc-first > .dsc-sbox {
     margin: 0 0 8px;
+    min-width: 0;
   }
   /* In a read's layer the first band is at least the screen's height and grows with its window (never squeezed). */
   html.js .dlayer > .dsc > .dsc-first {
@@ -2354,7 +2394,7 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
     grid-template-columns: 1fr;
     padding: 32px 5% 48px;
   }
-  .plist a {
+  .plist .pc {
     grid-template-columns: 96px minmax(0, 1fr);
     gap: 12px;
     /* Each picture level with its row's first line, not floating at its text's middle (U50). */
@@ -2465,6 +2505,12 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
    inside the wider slot; the surface and hairline are clipped to it. The panel engine writes inline styles only for a
    panel that is opening, open or closing: the frame's height, the clips, the card's and body's opacity, --e. A closed
    body stays in the tree (opacity, clip, pointer-events; tabindex on its controls), never display or visibility. */
+/* --e (the open's eased progress, on the section) is read by no rule, only from the inline style: not inherited, so its
+   write on every frame of an open or close restyles the section, not the ~300 elements of its body (U103). */
+@property --e {
+  syntax: '*';
+  inherits: false;
+}
 html.js:is(.beats, [data-engine='on']):not([data-written='all']) [data-u='panel'] {
   --cl: calc((var(--slot) - min(var(--col), var(--slot))) / 2);
   --cw: min(440px, var(--col));
@@ -4919,14 +4965,12 @@ html.js .hero {
     opacity 0.2s linear,
     clip-path 0.8s var(--ease);
 }
-/* Each colour is the ground minus the real token (#EEF1F4 − #101317, − #3D4550, − #1F45E6): in difference it reads exactly
-   as ink on the ground, and light on the dark reveal (§6.1). The rows place the proof under the mark's box: the mark is
+/* The hero text is solid ink on the ground (the page tokens, --ul the ink at 30%): the flat mark (no JS, reduced motion,
+   no hardware WebGL2, a failure) never runs under it, so real colours read and audit as they look. While the reveal's
+   canvas is live it is drawn in difference instead (below). The rows place the proof under the mark's box: the mark is
    centred at 42%, so its box starts at 42% − half its height. */
 .hero-copy {
-  --ink: #dededd;
-  --sec: #b1aca4;
-  --accent: #cfac0e;
-  --ul: rgba(222, 222, 221, 0.3);
+  --ul: rgba(16, 19, 23, 0.3);
   position: absolute;
   left: 0;
   top: 0;
@@ -4937,6 +4981,16 @@ html.js .hero {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: calc(42% - var(--mark-h) / 2) var(--mark-h) auto auto 1fr;
   color: var(--ink);
+}
+/* Over the live reveal: each colour is the ground minus the real token (#EEF1F4 − #101317, − #3D4550, − #1F45E6), so in
+   difference it reads exactly as the solid ink on the ground, and light on the dark reveal (§6.1). The switch is
+   invisible on the ground. */
+.hero:has([data-canvas-host] canvas.in) .hero-copy {
+  --ink: #dededd;
+  --sec: #b1aca4;
+  --accent: #cfac0e;
+  --ul: rgba(222, 222, 221, 0.3);
+  --track: #6e6a65;
   mix-blend-mode: difference;
 }
 .hero-id {
@@ -5021,8 +5075,8 @@ html.js .hero {
 }
 /* The ticks (design D): a segmented rule, one segment per proof, the rotation hint and its control. Each segment is a
    56 × 24 button (WCAG 2.5.8) around a 48 × 3 track; its fill grows over that proof's 4 s, past segments stay full,
-   and at rest the first is full. The track renders #80878F, 3.2:1 on the ground; drawn in difference, it is the ground
-   minus that (#6E6A65). They show only while the drum may roll, and take presses once the engine is on. */
+   and at rest the first is full. The track is #80878F, 3.2:1 on the ground; drawn in difference, it is the ground
+   minus that (#6E6A65, --track above). They show only while the drum may roll, and take presses once the engine is on. */
 .hero-drum-ticks {
   display: none;
   /* Up into the view's bottom padding: ~10 px from the line's text to the rule drawn in its 24 px targets. */
@@ -5049,7 +5103,7 @@ html.js .hero {
   border-radius: 1.5px;
 }
 .hero-drum-tick::before {
-  background: #6e6a65;
+  background: var(--track, #80878f);
 }
 .hero-drum-tick::after {
   background: var(--ink);
@@ -5387,8 +5441,10 @@ html.js:is(.beats, [data-engine='on']):not([data-written='all']) .hero-art {
 }
 /* An open drawer (phones; the top bar is live from hp .6) sits above the travelling mark: z 10, under the drawer (20)
    and its scrim (19). So does a keyboard focus in the live top bar, which the mark still covers at hp .6–.88: a focused
-   control is never hidden (WCAG 2.4.11, §3.3's visible ring). The :has() outranks the rule above (0,6,1 against 0,4,1). */
-html.js:is(.beats, [data-engine='on']):not([data-written='all']):is(:has(.drawer[data-open]), :has(.top :focus-visible)) .hero-art {
+   control is never hidden (WCAG 2.4.11, §3.3's visible ring). It outranks the rule above (0,8,1 against 0,4,1). The drawer
+   and the top bar come before the hero in the chrome: sibling combinators, not a :has() on html, whose whole tree every
+   :has()-relevant change re-matched (U103). */
+html.js:is(.beats, [data-engine='on']):not([data-written='all']) .chrome > :is(.drawer[data-open], .top:has(:focus-visible)) ~ .hero .hero-art {
   z-index: 10;
 }
 html.js:is(.beats, [data-engine='on']):not([data-written='all']) .hero-spacer {
@@ -5503,6 +5559,13 @@ html.beats:not([data-land='top']):not([data-engine='on']) .hero {
 }
 /* PB6 U47: below 360 px the cue lay on "Contact" (320: cue from x 220, the link to 236), and there is no row for it under
    the links (raised 32 px they would meet the drum). It goes at that width; the links and the drum say the page goes on. */
+/* U97: at 360–379 the 24 px cue lay on "Contact" (7 px); a smaller cue keeps 8 px from it. */
+@media (min-width: 360px) and (max-width: 379px) {
+  .hero-cue {
+    margin-right: 12px;
+    font-size: 18px;
+  }
+}
 @media (max-width: 359px) {
   .hero-cue {
     display: none;
@@ -5527,7 +5590,8 @@ html.beats:not([data-land='top']):not([data-engine='on']) .hero {
 }
 /* Forced colours: no blend, system colours (§3.3). */
 @media (forced-colors: active) {
-  .hero-copy {
+  .hero-copy,
+  .hero:has([data-canvas-host] canvas.in) .hero-copy {
     mix-blend-mode: normal;
     --ink: CanvasText;
     --sec: CanvasText;

@@ -10,7 +10,8 @@ export type { Glyphs };
  * `ease` is `--ease` (§6.3) as a function of x, the engine's own solver handed in: importing `@/lib/bezier` here would
  * put it in a chunk shared with the engine entry, a second file the engine loads before the first paint.
  */
-export type RevealOpts = { ghost: number; glyphs: Glyphs; dpr: number; msaa: number; shadow: number; ease: (x: number) => number };
+/** `font`: the code texture's canvas font, already loading (the loader starts it beside this chunk, hero-load.ts `codeFont`). */
+export type RevealOpts = { ghost: number; glyphs: Glyphs; dpr: number; msaa: number; shadow: number; ease: (x: number) => number; font: Promise<string> };
 
 export type Reveal = {
   /** The mark's screen box (viewport px): the page travels it to the logo (§7.2). */
@@ -283,25 +284,6 @@ function addRim<M extends T.Material>(mat: M, rim: string, k: number, code?: Cod
   return mat;
 }
 
-/** The code texture's face (§6.2: JetBrains Mono 700, only inside this canvas), loaded here so the page never pays for it. */
-const CODE_FONT = { family: 'v3 code', url: '/fonts/JetBrainsMono-700.woff2', weight: '700' };
-
-/**
- * Loads the code face with the FontFace API (no @font-face or preload on the page). If it fails, the site's mono
- * (IBM Plex Mono 500, the family next/font registered) draws the code instead, silently. Returns the canvas font.
- */
-async function codeFont(): Promise<string> {
-  try {
-    const face = new FontFace(CODE_FONT.family, `url(${CODE_FONT.url}) format('woff2')`, { weight: CODE_FONT.weight, display: 'swap' });
-    document.fonts.add(await face.load());
-    return `${CODE_FONT.weight} 160px "${CODE_FONT.family}"`;
-  } catch {
-    const plex = getComputedStyle(document.body).getPropertyValue('--font-mono').trim() || 'ui-monospace, monospace';
-    await document.fonts?.load(`500 160px ${plex}`).catch(() => {});
-    return `500 160px ${plex}`;
-  }
-}
-
 /**
  * The code texture. `gapAt` leaves `gapRows` empty rows before that line (the owner's ruling: on desktop one, so the
  * second snippet starts below the proof line; on phones as many as the text under the mark needs, U92), so the hero
@@ -331,7 +313,7 @@ function codeCanvas(lines: readonly string[], font: string, gapAt: number | null
   const tex = new T.CanvasTexture(cv);
   tex.colorSpace = T.SRGBColorSpace;
   tex.anisotropy = 8;
-  return { tex, w: cv.width, h: cv.height, FS, LH, gapAt, gapRows };
+  return { tex, w: cv.width, h: cv.height, FS, LH, gapAt, gapRows, n: lines.length };
 }
 
 const QUAD_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
@@ -405,6 +387,8 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
         now: renderer.info.programs!.length,
         keys: keysNow().filter((k) => !readyKeys.includes(k)),
       });
+    // The code block's box on the canvas (CSS px) and its em, from the last layout (U96).
+    if (w.__v3) w.__v3.heroCode = () => codeBox;
   }
   const camera = new T.PerspectiveCamera(26, 1, 0.1, 60);
   camera.position.z = 8;
@@ -429,10 +413,10 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
 
   let code: ReturnType<typeof codeCanvas> | null = null,
     codeFontName = '';
-  /** (Re)draws the code texture with or without its gap rows. */
-  function setCode(gapAt: number | null, gapRows = 1) {
+  /** (Re)draws the code texture with or without its gap rows; `n` lines of the snippet (all by default). */
+  function setCode(gapAt: number | null, gapRows = 1, n = glyphs.code.length) {
     const old = code?.tex;
-    code = codeCanvas(glyphs.code, codeFontName, gapAt, gapRows);
+    code = codeCanvas(glyphs.code.slice(0, n), codeFontName, gapAt, gapRows);
     codeU.uCode.value = code.tex;
     old?.dispose();
   }
@@ -529,6 +513,8 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
     obsC = new T.Color(OBSIDIAN);
 
   // ---- layout ----
+  /** Test build: the code block's box in canvas px; `bottom` is its last drawn row's, `textTop` the hero text's top on a phone. */
+  let codeBox: { left: number; right: number; top: number; bottom: number; textTop: number | null; em: number; W: number } | null = null;
   let W = 1,
     H = 1,
     vh = 1,
@@ -609,21 +595,27 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
     group.scale.setScalar(s);
     rest.set((cxPx / W - 0.5) * vw, (0.5 - cyPx / H) * vh, 0);
     restRot.set(-0.06, 0.08, 0.02);
-    // the code block: 72pt-class mono on desktop (96 px em at 1440), anchored in the mark's own space
+    // the code block: 72pt-class mono on desktop (96 px em at 1440), anchored in the mark's own space; on phones at
+    // phone scale (U96, owner Dec 7): clamp(16, .055W, 28) up to 600 px wide, .055W on a portrait tablet (768 → 42), so
+    // the longest row, from .08W, ends inside W − 16 down to 320 (the lane's .056W ends ~1 px past it at 320 and 360)
     const ppu = (s * H) / vh,
-      em = narrow ? Math.max(44, W * 0.15) : Math.min(132, Math.max(64, W * 0.0667));
+      em = narrow ? (W <= 600 ? Math.min(28, Math.max(16, W * 0.055)) : W * 0.055) : Math.min(132, Math.max(64, W * 0.0667));
     // On desktop the gap row sits on the proof line (owner ruling): its centre on the proof's centre. On phones the
     // mockup's em, with as many gap rows as the text under the mark needs, centred on it (U92): three lines above it,
     // two below.
-    const pitch = em * code!.LH,
-      block = narrow ? phoneBlock((glyphs.code.length - GAP_AT_PHONE) * pitch) : null,
-      gapAt = narrow ? (block ? GAP_AT_PHONE : null) : (glyphs.codeBreak ?? null),
+    // A phone (≤ 600 px) draws only the lines above the gap, crewmate's three (owner, U92; U105: since U96's smaller em
+    // the two rows after the gap fell under the text on a tap at 320 and 412). A portrait tablet keeps all of them.
+    const phone = narrow && W <= 600,
+      n = phone ? GAP_AT_PHONE : glyphs.code.length,
+      pitch = em * code!.LH,
+      block = narrow ? phoneBlock(phone ? 0 : (glyphs.code.length - GAP_AT_PHONE) * pitch) : null,
+      gapAt = phone ? null : narrow ? (block ? GAP_AT_PHONE : null) : (glyphs.codeBreak ?? null),
       centred = block ? Math.ceil((block.bottom - block.top + 16) / pitch) : 1,
       // The code's top: centred on the block, but never above the name and role's bottom + 8 px; pushed down, the gap
       // runs on until it clears the block's bottom + 8 px.
       phoneTop = block ? Math.max((block.top + block.bottom) / 2 - (GAP_AT_PHONE + centred / 2) * pitch, block.idBottom + 8) : 0,
       gapRows = block ? Math.max(centred, Math.ceil((block.bottom + 8 - (phoneTop + GAP_AT_PHONE * pitch)) / pitch)) : 1;
-    if (code && (code.gapAt !== gapAt || code.gapRows !== gapRows)) setCode(gapAt, gapRows);
+    if (code && (code.gapAt !== gapAt || code.gapRows !== gapRows || code.n !== n)) setCode(gapAt, gapRows, n);
     const proofY = proofCentre();
     const sx0 = narrow ? W * 0.08 : W * 0.5 - ((s * H) / vh) * 0.46,
       syTop = narrow
@@ -641,6 +633,9 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
     const x0 = (sx0 - gx) / ppu,
       yTop = (gy - syTop) / ppu;
     uRect.value.set(x0, yTop - h, w, h);
+    // the glyphs' right, not the pad; the bottom of the last row drawn (the gap rows only count with a row after them)
+    const drawn = gapAt === null || gapAt >= n ? n : n + gapRows;
+    codeBox = { left: sx0, right: sx0 + (code!.w - 8) * k, top: syTop, bottom: syTop + drawn * pitch, textTop: block ? block.top : null, em, W };
     camera.updateMatrixWorld();
     const pc = rest.clone().project(camera);
     centreUV.set(pc.x * 0.5 + 0.5, pc.y * 0.5 + 0.5);
@@ -953,7 +948,8 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
     const tu = trailMat.uniforms;
     tu.uA.value.copy(prev);
     tu.uB.value.copy(pos);
-    tu.uR.value = (narrow ? 0.085 : 0.075) + pulse * 0.04 + (idlePhase ? 0.045 : 0);
+    // on phones the trail scales with the phone-scale code (U96)
+    tu.uR.value = (narrow ? 0.06 : 0.075) + pulse * 0.04 + (idlePhase ? (narrow ? 0.03 : 0.045) : 0);
     tu.uK.value = 1 + Math.min(sp * 2.8, 3.5);
     const ink = stamp || pulse > 0;
     tu.uS.value = ink ? 1 : 0;
@@ -1048,7 +1044,7 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
    * screen passes), then the contour field. The first frame comes after all of it.
    */
   (async () => {
-    const font = await codeFont();
+    const font = await opts.font;
     if (stopped) return;
     codeFontName = font;
     setCode(glyphs.codeBreak ?? null);

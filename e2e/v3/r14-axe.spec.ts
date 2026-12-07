@@ -7,12 +7,24 @@ import { site } from '@/content/site';
 /** R14 (§11.3): zero serious or critical axe violations, at load on every route and in each interactive state. */
 
 /**
- * The hero text (name, role, proof, links, cue) is drawn with `mix-blend-mode: difference` in inverted tokens, and §3.3
- * (LR-R2) defines its contrast as rendered under the blend. axe reads the declared colour and can't evaluate a blend, so
- * only its `color-contrast` rule skips this subtree; every other rule still runs on it. The rendered contrast is checked
- * from pixels in r06-first-screen.spec.ts ("the hero text renders at 4.5:1 or more on the ground").
+ * While the reveal is live the hero text (name, role, proof, links, cue) is drawn with `mix-blend-mode: difference` in
+ * inverted tokens, and §3.3 (LR-R2) defines its contrast as rendered under the blend. axe reads the declared colour and
+ * can't evaluate a blend, so only its `color-contrast` rule skips this subtree there; every other rule still runs on it.
+ * The rendered contrast is checked from pixels in r06-first-screen.spec.ts ("the hero text renders at 4.5:1 or more on
+ * the ground"). On the flat mark the text is solid ink and axe checks it in full (below).
  */
 const HERO_TEXT = { contrastExempt: '[data-testid=hero-copy]' };
+
+// The flat mark (reduced motion here; also no hardware WebGL2, as on PSI's Lighthouse): solid ink, no blend, so axe's
+// colour-contrast reads the hero as it paints, with no exemption (PSI A11y 96 on Dec 6 was the old blended tokens).
+test('axe on the flat-mark hero, colour contrast included @d1440 @t390', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  await engineOn(page);
+  await expect(page.locator('[data-canvas-host] canvas')).toHaveCount(0);
+  expect(await axe(page)).toEqual([]);
+  expect(await page.getByTestId('hero-copy').evaluate((e) => getComputedStyle(e).mixBlendMode)).toBe('normal');
+});
 
 /**
  * A state is read at rest: every finite animation and transition has ended (an entrance's fade reads as low contrast

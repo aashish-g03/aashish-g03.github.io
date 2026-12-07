@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { delayRoute, drive, engineOn, hydrated, scrollToBand, watchConsole } from './lib';
 import { register } from './scenarios';
-import { atBoard, boardScenarios, card, expectClosed, expectOpen, layer, v3State, watchRequests } from './scenarios/board';
+import { atBoard, boardScenarios, card, cardLink, expectClosed, expectOpen, layer, v3State, watchRequests } from './scenarios/board';
 
 /**
  * R12 (§11.3): the board. The criterion's clauses are the scenarios (`scenarios/board.ts`, which R20 re-registers on
@@ -16,7 +16,7 @@ test('Forward after a closed detail on /projects/ reopens nothing and returns th
   await card(page).click();
   await expectOpen(page);
   await page.keyboard.press('Escape');
-  await expectClosed(page, card(page));
+  await expectClosed(page, cardLink(page));
   await expect.poll(() => page.evaluate(() => location.pathname)).toBe('/projects/');
   const requests = watchRequests(page);
   await page.goForward();
@@ -25,6 +25,20 @@ test('Forward after a closed detail on /projects/ reopens nothing and returns th
   expect(await page.evaluate(() => [location.pathname, document.documentElement.getAttribute('data-detail')])).toEqual(['/projects/', null]);
   expect(await v3State(page)).toBeNull();
   expect(requests()).toEqual([]);
+});
+
+// The card's link is its title stretched over a box the drag holds (SEO T6): a modified click is still the link's own
+// (a new tab), never captured by the drag and never a read here.
+test('a Ctrl/Cmd-click on a card opens its page in a new tab and reads nothing here @d1440', async ({ page, context }) => {
+  await atBoard(page, 'projects');
+  const opened = context.waitForEvent('page');
+  await card(page).click({ modifiers: ['ControlOrMeta'] });
+  const tab = await opened;
+  await tab.waitForLoadState('domcontentloaded');
+  expect(new URL(tab.url()).pathname).toBe('/projects/crewmate/');
+  await page.waitForTimeout(400);
+  await expect(layer(page)).toHaveCount(0);
+  expect(await page.evaluate(() => [location.pathname, document.documentElement.getAttribute('data-detail')])).toEqual(['/projects/', null]);
 });
 
 test('no engine (failsafe): the board still opens and closes a detail locally @d1440', async ({ page }) => {
@@ -41,7 +55,7 @@ test('no engine (failsafe): the board still opens and closes a detail locally @d
     await expectOpen(page);
     expect(await page.evaluate(() => [location.pathname, history.length]), 'no URL change and no entry').toEqual(['/projects/', len]);
     await close();
-    await expectClosed(page, card(page));
+    await expectClosed(page, cardLink(page));
     expect(await page.evaluate(() => location.pathname)).toBe('/projects/');
   }
   expect(errors()).toEqual([]);
@@ -107,7 +121,7 @@ test('a detail opened while a beat plays: the beat is written at once, panels ho
   await page.waitForTimeout(1500);
   expect(await panelsP(page), 'panels hold while the detail is open').toEqual(held);
   await page.keyboard.press('Escape');
-  await expectClosed(page, card(page));
+  await expectClosed(page, cardLink(page));
   // Both resume: scrolling on, the Experience panels below play and settle open in the band.
   const forge = page.getByTestId('panel-forge');
   await scrollToBand(page, forge);
@@ -164,7 +178,7 @@ test("Back from a board detail on /projects/ costs Next's one traverse commit an
   expect(after - before, 'commits on Back').toBeLessThanOrEqual(2);
   expect(requests()).toEqual([]);
   await expect(page.locator('[data-testid=board][data-mode=cards]')).toHaveCount(1);
-  await expect(card(page)).toBeFocused();
+  await expect(cardLink(page)).toBeFocused();
 });
 
 test('a direct load at 390: the detail is in the page (no dialog), and a list row still goes to its project @t390', async ({ page }) => {

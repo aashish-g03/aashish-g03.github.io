@@ -26,7 +26,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 export type Offset = { x: number; y: number };
 type Pose = { x: number; y: number; rx: number; ry: number; rz: number; s: number };
 
-export const cardsOf = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.bcards a[data-slug]')];
+export const cardsOf = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.bcards .pc[data-slug]')];
 const indexOf = (c: HTMLElement) => cardsOf(c.closest<HTMLElement>('.board')!).indexOf(c);
 
 /** A card at rest: its miss offset (if any), its rotation. */
@@ -256,9 +256,11 @@ export function bindDrag(d: DragDeps): { dispose(): void; dragged(): boolean } {
   }
 
   const onDown = (e: PointerEvent) => {
-    const c = (e.target as Element).closest<HTMLElement>('.bcards a[data-slug]');
+    const c = (e.target as Element).closest<HTMLElement>('.bcards .pc[data-slug]');
     wasDrag = false;
-    if (!c || !d.can() || e.button !== 0 || S) return;
+    // A modified press is the card's link (a new tab or window): no drag, and no pointer capture, which would send its
+    // click to the card's box instead of the link inside it (SEO T6).
+    if (!c || !d.can() || e.button !== 0 || S || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const touch = e.pointerType === 'touch';
     const s = { c, id: e.pointerId, sx: e.clientX, sy: e.clientY, px: e.clientX, py: e.clientY, touch, armed: !touch, lifted: false, near: false } as Drag;
     S = s;

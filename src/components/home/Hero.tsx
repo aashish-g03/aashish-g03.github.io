@@ -9,8 +9,9 @@ const [roleAt, roleWhat] = hero.role.split(' · ');
 /**
  * The first screen (§7.1): static HTML painted on the first frame, positioned by CSS alone (§3.2). Two layers over the
  * ground: the mark in its fixed aspect-ratio box (the flat SVG now; the reveal mounts in the canvas host, Task 24), and
- * the text above it, drawn in difference so it reads as ink on the ground and light on the dark reveal (§6.1). The root
- * is a plain wrapper: it must never become a stacking context, or the blend would composite against nothing.
+ * the text above it, solid ink on the ground, drawn in difference while the reveal is live so it reads light on the dark
+ * reveal too (§6.1). The root is a plain wrapper: it must never become a stacking context, or the blend would
+ * composite against nothing.
  * It sits outside `main`, so Tab goes skip link → hero links → main (§3.3, R6).
  */
 export function Hero() {

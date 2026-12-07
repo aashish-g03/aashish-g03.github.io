@@ -771,5 +771,6 @@ export const mount: Mount = (doc) => {
     removeEngAttr(root, 'data-keys');
     for (const el of [knob, keyLeft, keyEmail]) el?.classList.remove('on', 'fl', 'down');
     root.classList.remove('morph');
+    root.closest('.chrome')?.removeAttribute('data-morph');
   };
 };
