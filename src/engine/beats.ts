@@ -955,7 +955,7 @@ export const mount: Mount = (doc) => {
       if (!composerEl?.hasAttribute('data-inc')) return true;
     }
     if (!slots.length || slots.some((s) => !s.isConnected)) slots = [...doc.querySelectorAll('[data-ask-slot]')];
-    return slots.some((s) => !!s.querySelector('details.agent[data-phase]'));
+    return slots.some((s) => !!s.querySelector('.agent[data-phase]'));
   }
 
   /**

@@ -230,6 +230,11 @@ test('the precompile covers every program: the first frame and painting create n
   const m = (await page.locator(MARK).boundingBox())!;
   for (let i = 0; i <= 12; i++) await page.mouse.move(m.x + (m.width * i) / 12, m.y + m.height / 2, { steps: 2 });
   await page.waitForTimeout(1000);
+  // the hand-off draws on a clear ground (U106): into the flight and back, still no new program
+  for (const y of [120, 260, 0]) {
+    await page.evaluate((y) => scrollTo(0, y), y);
+    await page.waitForTimeout(600);
+  }
   const p = await page.evaluate(() =>
     (window as unknown as { __v3: { heroPrograms(): { ready: number; first: number; now: number; keys: string[] } } }).__v3.heroPrograms(),
   );

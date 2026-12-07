@@ -201,9 +201,19 @@ async function keyFree(page: Page, q: string) {
   expect(seen.attrs.filter((a) => KEY_TOKEN.test(a)), `${q}: accessible names`).toEqual([]);
   expect(seen.live.filter((a) => KEY_TOKEN.test(a)), `${q}: trace and polite region`).toEqual([]);
   await expect(turn.locator('[data-agent-text]'), `${q}: the agent line`).toHaveText('router → aashish');
-  // The disclosure keeps a lead line and the top three scores.
-  expect(seen.lead, `${q}: the disclosure's lead line`).toBeTruthy();
-  expect(seen.scores, `${q}: the top three scores`).toBe(3);
+  // Owner option c (Dec 6): a personal phrase's line is plain, as an authored section's: no disclosure, no caret, no
+  // lead line or scores (it matched by phrase), nothing focusable.
+  expect(seen.lead, `${q}: no disclosure lead line`).toBeNull();
+  expect(seen.scores, `${q}: no scores`).toBe(0);
+  const line = turn.locator('[data-testid=agent-line]');
+  expect(
+    await line.evaluate((el) => ({
+      tag: el.tagName.toLowerCase(),
+      parts: el.querySelectorAll('details, summary, .car, .rm').length,
+      focusable: [el, ...el.querySelectorAll('*')].filter((n) => (n as HTMLElement).tabIndex >= 0 || n.matches('a[href], button, summary')).length,
+    })),
+    `${q}: a plain line`,
+  ).toEqual({ tag: 'p', parts: 0, focusable: 0 });
 }
 
 test('a personal answer never shows its internal key as text, on Home or carried from another page @d1440 @t390', async ({ page }) => {
@@ -546,4 +556,19 @@ test('after a no-owner question near a section rule, FORM holds the next beat: n
   }
   await expectState(page, 'form');
   expect(seen, "Experience's beat while FORM is open").toEqual([]);
+});
+
+// Go-live item 1 (owner): a deflected question (the availability rule) folds out to its no-owner line alone: no topic
+// scores, so the fold-out hints at nothing the question was near. It still opens (the human path keeps its disclosure).
+test('a deflected question\'s fold-out names no route and shows no scores @d1440', async ({ page }) => {
+  await atProjects(page);
+  await ask(page, 'are you looking for a new job?');
+  const turn = page.locator('[data-ask-slot] [data-turn]').last();
+  const summary = turn.locator('details.agent summary');
+  await expect(summary).toBeVisible();
+  await summary.click();
+  const why = turn.locator('[data-why]');
+  await expect(why.locator('.why')).toHaveText('router · no agent owns this · asking a human');
+  await expect(why.locator('.scores li')).toHaveCount(0);
+  expect(await why.innerText(), 'no agent or topic named in the fold-out').not.toMatch(/projects|experience|writing|leads by|names /);
 });

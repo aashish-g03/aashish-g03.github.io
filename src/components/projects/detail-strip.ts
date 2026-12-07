@@ -318,10 +318,19 @@ export function bindDetail(dsc: HTMLElement, reduced: () => boolean): () => void
   };
   listen(dsc, 'scroll', more, { passive: true });
 
+  // A wide diagram (Spark's data model, `pre.dsc-er`) pans sideways in its own box, and iOS hides the scrollbar until a
+  // swipe: while more of it lies to the right, its right edge fades (U104; globals.css `.dsc-er[data-more]`).
+  const ers = [...dsc.querySelectorAll<HTMLElement>('.dsc-er')];
+  const erMore = () => {
+    for (const er of ers) er.toggleAttribute('data-more', er.scrollLeft + er.clientWidth < er.scrollWidth - 1);
+  };
+  for (const er of ers) listen(er, 'scroll', erMore, { passive: true });
+
   const relayout = () => {
     layout();
     sync();
     more();
+    erMore();
   };
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(relayout) : null;
   if (first) ro?.observe(first);

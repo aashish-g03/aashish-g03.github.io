@@ -61,7 +61,9 @@ const PERSONAL_KEYS = new Set<string>(PERSONAL.map((p) => p.key));
 
 /** A route result as a turn; none (the router failed): the human path. */
 export function fromRoute(r: RouteResult | null): Answer {
-  if (!r || r.kind === 'human' || r.agent === 'human') return human(r?.scores ?? []);
+  // A deflection (the availability rule, `deflects()`: the router's only human route by alias) folds out to its line
+  // alone: no topic scores, so nothing in it hints at what the question was near (go-live item 1, owner).
+  if (!r || r.kind === 'human' || r.agent === 'human') return human(r && r.how !== 'alias' ? r.scores : []);
   const [a, b] = r.scores;
   const lead = ((a?.score ?? 0) - (b?.score ?? 0)).toFixed(2);
   const personal = PERSONAL_KEYS.has(r.answerKey);
@@ -165,6 +167,21 @@ function disclose(doc: Document, why: Element, a: Answer, setEngStyle: Deps['set
     ol.append(li);
   }
   why.append(ol);
+}
+
+/**
+ * A typed question's line as a plain line (a personal phrase, owner option c): a `<p class="agent">` holding the
+ * summary's glyph and text nodes (not its caret), in the details' place, as an authored section's line is.
+ */
+function plainLine(doc: Document, details: HTMLElement): HTMLElement {
+  const p = doc.createElement('p');
+  p.className = 'agent';
+  p.setAttribute('data-testid', 'agent-line');
+  p.setAttribute('data-plain', '');
+  const sum = details.querySelector('summary');
+  for (const n of [...(sum?.childNodes ?? [])]) if (!(n instanceof Element && n.classList.contains('car'))) p.append(n);
+  details.replaceWith(p);
+  return p;
 }
 
 /** Focus never stays in the ask field FORM hides (§3.3): it moves to the first field still to fill, else the message. */
@@ -394,10 +411,14 @@ export function createAsker(d: Deps) {
 
     // ---- fill the clone's empty nodes (§9.2) ----
     const $ = <T extends Element>(sel: string) => el.querySelector<T>(sel);
-    const agentEl = $<HTMLElement>('details.agent');
+    const details = $<HTMLElement>('details.agent');
     const bubble = $<HTMLElement>('[data-q]');
     const text = $('[data-q-text]');
-    if (!agentEl || !bubble || !text) return;
+    if (!details || !bubble || !text) return;
+    // A personal phrase's line is plain, like an authored section's (owner option c, Dec 6): its disclosure could only
+    // repeat "router → aashish" (it matched by phrase, so there is no score lead to show, §7.5). The details' summary
+    // contents move into a plain line, with nothing to open and nothing focusable.
+    const agentEl = a.quiet ? plainLine(doc, details) : details;
     text.textContent = q;
     const first = $('[data-first]');
     if (first) {
@@ -408,7 +429,7 @@ export function createAsker(d: Deps) {
     if (line) line.textContent = a.line;
     const glyphs = $('[data-glyph]');
     for (const g of [routerGlyph(false), glyphOf(a.glyph)]) if (g && glyphs) glyphs.append(g);
-    const why = $('[data-why]');
+    const why = a.quiet ? null : $('[data-why]');
     if (why) disclose(doc, why, a, d.setEngStyle);
     // The phases (§7.5): route (the router's glyph) → work → final (the agent's). Only the icon changes.
     d.setEngAttr(agentEl, 'data-phase', 'route');

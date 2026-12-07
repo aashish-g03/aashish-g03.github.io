@@ -28,6 +28,12 @@ export type Reveal = {
    * rings to nothing, so only the bone mark travels to the logo slot.
    */
   residue(k: number): void;
+  /**
+   * The ground under the mark (U106): 1 at rest, the opaque paper the reveal opens on; below 1 the canvas turns
+   * transparent around the mark by that much, so the travelling box never covers the conversation or the chrome (§7.2).
+   * At 1 the frame is drawn exactly as before.
+   */
+  ground(g: number): void;
   /** Stops the loop, removes every listener and observer, frees the GPU resources and removes the canvas. */
   stop(): void;
   /** Runs `fn` once the first composite frame is on screen (at once if it already is). */
@@ -57,15 +63,33 @@ const MARK_Y = 0.42;
 const GAP_AT_PHONE = 3;
 
 type Deadline = { timeRemaining(): number };
-/** An idle period: an idle callback's deadline when there is one, else a macrotask with a 10 ms budget. */
+/** Without idle callbacks (WebKit): a slice's budget, so `slice()` runs ~11 ms of work per task before it yields. */
+const TASK_BUDGET = 16;
+/**
+ * A fresh macrotask through a MessageChannel: unlike `setTimeout(0)` it is not clamped (WebKit's nesting clamp, iOS Low
+ * Power Mode's timer throttling), and input and frames still come between tasks.
+ */
+let taskPort: MessagePort | null = null;
+const taskQueue: (() => void)[] = [];
+const nextTask = (fn: () => void) => {
+  if (typeof MessageChannel !== 'function') return void setTimeout(fn, 0);
+  if (!taskPort) {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => taskQueue.shift()?.();
+    taskPort = ch.port2;
+  }
+  taskQueue.push(fn);
+  taskPort.postMessage(0);
+};
+/** An idle period: an idle callback's deadline when there is one, else a fresh macrotask with a 16 ms budget. */
 const idlePeriod = () =>
   new Promise<Deadline>((r) => {
     if (typeof requestIdleCallback === 'function') requestIdleCallback((d) => r(d), { timeout: 120 });
     else
-      setTimeout(() => {
+      nextTask(() => {
         const t0 = performance.now();
-        r({ timeRemaining: () => Math.max(0, 10 - (performance.now() - t0)) });
-      }, 0);
+        r({ timeRemaining: () => Math.max(0, TASK_BUDGET - (performance.now() - t0)) });
+      });
   });
 /** Cuts work into idle slices: `slice()` yields to the browser once the current idle period has under 5 ms left. */
 function slicer() {
@@ -88,14 +112,25 @@ function shapesOf(glyph: GlyphCmd[]): T.Shape[] {
   return sp.toShapes();
 }
 
-/** Creased smooth normals for a non-indexed triangle soup (ExtrudeGeometry's own normals are faceted). */
+/**
+ * Creased smooth normals for a non-indexed triangle soup (ExtrudeGeometry's own normals are faceted). Vertices weld by
+ * their position rounded to 1/8 unit: a numeric key (three 17-bit fields, exact in a double) where every rounded
+ * coordinate fits, else the string key; the same groups, in the same order, either way. Self-contained: it is also
+ * stringified into the geometry worker.
+ */
 function creasedNormals(P: Float32Array, cosLimit = 0.55): Float32Array {
   const n = P.length / 9,
     F = new Float32Array(n * 3),
     U = new Float32Array(n * 3),
-    map = new Map<string, number[]>(),
-    N = new Float32Array(P.length);
-  const key = (i: number) => `${Math.round(P[i] * 8)},${Math.round(P[i + 1] * 8)},${Math.round(P[i + 2] * 8)}`;
+    N = new Float32Array(P.length),
+    gid = new Int32Array(n * 3),
+    ids = new Map<number | string, number>(),
+    groups: number[][] = [];
+  let fits = true;
+  for (let i = 0; i < P.length && fits; i++) if (!(Math.abs(Math.round(P[i] * 8)) < 65536)) fits = false;
+  const key = fits
+    ? (i: number) => (Math.round(P[i] * 8) + 65536) * 17179869184 + (Math.round(P[i + 1] * 8) + 65536) * 131072 + (Math.round(P[i + 2] * 8) + 65536)
+    : (i: number) => `${Math.round(P[i] * 8)},${Math.round(P[i + 1] * 8)},${Math.round(P[i + 2] * 8)}`;
   for (let t = 0; t < n; t++) {
     const o = t * 9,
       ax = P[o + 3] - P[o],
@@ -116,9 +151,13 @@ function creasedNormals(P: Float32Array, cosLimit = 0.55): Float32Array {
     U[t * 3 + 2] = z / l;
     for (let k = 0; k < 3; k++) {
       const kk = key(o + k * 3);
-      let a = map.get(kk);
-      if (!a) map.set(kk, (a = []));
-      a.push(t);
+      let g = ids.get(kk);
+      if (g === undefined) {
+        ids.set(kk, (g = groups.length));
+        groups.push([]);
+      }
+      groups[g].push(t);
+      gid[t * 3 + k] = g;
     }
   }
   for (let t = 0; t < n; t++)
@@ -127,7 +166,7 @@ function creasedNormals(P: Float32Array, cosLimit = 0.55): Float32Array {
       let x = 0,
         y = 0,
         z = 0;
-      for (const u of map.get(key(o))!)
+      for (const u of groups[gid[t * 3 + k]])
         if (U[u * 3] * U[t * 3] + U[u * 3 + 1] * U[t * 3 + 1] + U[u * 3 + 2] * U[t * 3 + 2] > cosLimit) {
           x += F[u * 3];
           y += F[u * 3 + 1];
@@ -143,8 +182,8 @@ function creasedNormals(P: Float32Array, cosLimit = 0.55): Float32Array {
 
 type Part = { P: Float32Array; N: Float32Array; cap: Float32Array };
 
-/** One glyph's extruded, bevelled part (one idle slice of the ribbon build). */
-function glyphPart(shapes: T.Shape[], gi: number): Part {
+/** One glyph's extruded, bevelled triangles and cap flags (one idle slice of the ribbon build; its normals are the next). */
+function glyphSoup(shapes: T.Shape[], gi: number): { P: Float32Array; cap: Float32Array } {
   const g = new T.ExtrudeGeometry(shapes, {
     depth: 64,
     bevelEnabled: true,
@@ -158,11 +197,16 @@ function glyphPart(shapes: T.Shape[], gi: number): Part {
   for (const gr of g.groups) if (gr.materialIndex === 0) cap.fill(1, gr.start, gr.start + gr.count);
   for (let i = 2; i < P.length; i += 3) P[i] += gi * 3; // a tiny per-glyph offset: no z-fighting where joins overlap
   g.dispose();
-  return { P, N: creasedNormals(P), cap };
+  return { P, cap };
 }
 
-/** Merges the parts, normalises to width 1 (centred), then folds gently in depth (the normals follow analytically). */
-function ribbonOf(parts: Part[]): T.BufferGeometry {
+type Ribbon = { P: Float32Array; N: Float32Array; XY: Float32Array; C: Float32Array; h: number };
+
+/**
+ * Merges the parts, normalises to width 1 (centred), then folds gently in depth (the normals follow analytically).
+ * Self-contained: it is also stringified into the geometry worker.
+ */
+function ribbonArrays(parts: Part[]): Ribbon {
   const len = parts.reduce((s, p) => s + p.P.length, 0),
     P = new Float32Array(len),
     N = new Float32Array(len),
@@ -212,13 +256,156 @@ function ribbonOf(parts: Part[]): T.BufferGeometry {
     N[i + 1] /= l;
     N[i + 2] /= l;
   }
+  return { P, N, XY, C, h: (y1 - y0) * s };
+}
+
+function geometryOf({ P, N, XY, C, h }: Ribbon): T.BufferGeometry {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(P, 3));
   geo.setAttribute('normal', new T.BufferAttribute(N, 3));
   geo.setAttribute('aXY', new T.BufferAttribute(XY, 2));
   geo.setAttribute('aCap', new T.BufferAttribute(C, 1));
-  geo.userData.h = (y1 - y0) * s;
+  geo.userData.h = h;
   return geo;
+}
+
+// ---------- contour field ----------
+/**
+ * The contour rings' distance field from the silhouette's pixels (RGBA; red > 127 is the mark): a 3-4 chamfer distance,
+ * smoothed by three 5 × 5 box passes so the rings read as soft curves, not stairs, then quantised to `dpx` canvas px a
+ * step. Each pass is separable, its row sums kept in doubles: exact, so it equals the 25-tap sum bit for bit. `steps`
+ * run over a band of rows each, [y0, y1), in order (the forward chamfer, the backward one from the bottom, then each
+ * box pass's row sums and column sums, then the quantising), so a caller can slice them; `out` is the field once all
+ * have run. Self-contained: it is also stringified into the geometry worker.
+ */
+function distanceField(px: Uint8Array, gw: number, gh: number, cell: number, dpx: number) {
+  const INF = 1e6,
+    D = new Float32Array(gw * gh),
+    R = new Float64Array(gw * gh),
+    out = new Uint8Array(gw * gh);
+  for (let i = 0; i < gw * gh; i++) D[i] = px[i * 4] > 127 ? 0 : INF;
+  const down = (y0: number, y1: number) => {
+    for (let y = y0; y < y1; y++)
+      for (let x = 0; x < gw; x++) {
+        const i = y * gw + x;
+        let v = D[i];
+        if (x) v = Math.min(v, D[i - 1] + 3);
+        if (y) {
+          v = Math.min(v, D[i - gw] + 3);
+          if (x) v = Math.min(v, D[i - gw - 1] + 4);
+          if (x < gw - 1) v = Math.min(v, D[i - gw + 1] + 4);
+        }
+        D[i] = v;
+      }
+  };
+  const up = (r0: number, r1: number) => {
+    for (let r = r0; r < r1; r++) {
+      const y = gh - 1 - r;
+      for (let x = gw - 1; x >= 0; x--) {
+        const i = y * gw + x;
+        let v = D[i];
+        if (x < gw - 1) v = Math.min(v, D[i + 1] + 3);
+        if (y < gh - 1) {
+          v = Math.min(v, D[i + gw] + 3);
+          if (x < gw - 1) v = Math.min(v, D[i + gw + 1] + 4);
+          if (x) v = Math.min(v, D[i + gw - 1] + 4);
+        }
+        D[i] = v;
+      }
+    }
+  };
+  const sums = (y0: number, y1: number) => {
+    for (let y = y0; y < y1; y++) {
+      const o = y * gw;
+      for (let x = 2; x < gw - 2; x++) R[o + x] = D[o + x - 2] + D[o + x - 1] + D[o + x] + D[o + x + 1] + D[o + x + 2];
+    }
+  };
+  const cols = (y0: number, y1: number) => {
+    for (let y = Math.max(2, y0); y < Math.min(gh - 2, y1); y++) {
+      const o = y * gw;
+      for (let x = 2; x < gw - 2; x++) D[o + x] = (R[o + x - 2 * gw] + R[o + x - gw] + R[o + x] + R[o + x + gw] + R[o + x + 2 * gw]) / 25;
+    }
+  };
+  const quant = (y0: number, y1: number) => {
+    for (let i = y0 * gw; i < y1 * gw; i++) out[i] = Math.min(255, Math.round(((D[i] / 3) * cell) / dpx));
+  };
+  return { steps: [down, up, sums, cols, sums, cols, sums, cols, quant], out };
+}
+
+// ---------- geometry worker ----------
+type Geo = {
+  /** One glyph's triangles: the worker welds its normals while the page extrudes the next. Copied: the page keeps them. */
+  part(i: number, P: Float32Array, cap: Float32Array): void;
+  /** The merged, folded ribbon of the first `n` parts. */
+  ribbon(n: number): Promise<Ribbon>;
+  /** The contour field (`distanceField`'s `out`). `px` is copied: the page keeps it. */
+  field(px: Uint8Array, gw: number, gh: number, cell: number, dpx: number): Promise<Uint8Array>;
+  stop(): void;
+};
+
+/**
+ * The ribbon's normals and merge and the contour field, off the main thread: a blob worker built from the self-contained
+ * functions above (no request), so its results equal the page's bit for bit. `null` where no worker can be made; after
+ * any failure (a CSP that refuses blob workers, an error inside) every call rejects, and the caller computes on the page.
+ */
+function geoWorker(): Geo | null {
+  if (typeof Worker === 'undefined' || typeof Blob === 'undefined') return null;
+  const src = `const creasedNormals=${creasedNormals};const ribbonArrays=${ribbonArrays};const distanceField=${distanceField};const parts=[];
+onmessage=(e)=>{const m=e.data;try{
+if(m.k==='part')parts[m.i]={P:m.P,cap:m.cap,N:creasedNormals(m.P)};
+else if(m.k==='ribbon'){const r=ribbonArrays(parts.slice(0,m.n));parts.length=0;postMessage({k:'ribbon',r},[r.P.buffer,r.N.buffer,r.XY.buffer,r.C.buffer]);}
+else if(m.k==='field'){const f=distanceField(m.px,m.gw,m.gh,m.cell,m.dpx);for(const st of f.steps)st(0,m.gh);postMessage({k:'field',id:m.id,out:f.out},[f.out.buffer]);}
+}catch(err){postMessage({k:'error',msg:String(err)});}};`;
+  let url = '',
+    w: Worker;
+  try {
+    url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    w = new Worker(url);
+  } catch {
+    if (url) URL.revokeObjectURL(url);
+    return null;
+  }
+  let failed: Error | null = null,
+    seq = 0;
+  const pending = new Map<string | number, { res: (v: never) => void; rej: (e: Error) => void }>();
+  const fail = (e: Error) => {
+    if (failed) return;
+    failed = e;
+    w.terminate();
+    URL.revokeObjectURL(url);
+    for (const p of pending.values()) p.rej(e);
+    pending.clear();
+  };
+  w.onerror = (e) => {
+    e.preventDefault();
+    fail(new Error('geometry worker failed'));
+  };
+  w.onmessageerror = () => fail(new Error('geometry worker message failed'));
+  w.onmessage = (e: MessageEvent<{ k: string; id?: number; r?: Ribbon; out?: Uint8Array; msg?: string }>) => {
+    const m = e.data;
+    if (m.k === 'error') return fail(new Error(m.msg));
+    const key = m.k === 'ribbon' ? 'ribbon' : m.id!;
+    const p = pending.get(key);
+    pending.delete(key);
+    p?.res((m.k === 'ribbon' ? m.r : m.out) as never);
+  };
+  const ask = <R>(key: string | number, msg: unknown) =>
+    new Promise<R>((res, rej) => {
+      if (failed) return rej(failed);
+      pending.set(key, { res: res as (v: never) => void, rej });
+      w.postMessage(msg);
+    });
+  return {
+    part(i, P, cap) {
+      if (!failed) w.postMessage({ k: 'part', i, P, cap });
+    },
+    ribbon: (n) => ask<Ribbon>('ribbon', { k: 'ribbon', n }),
+    field(px, gw, gh, cell, dpx) {
+      const id = ++seq;
+      return ask<Uint8Array>(id, { k: 'field', id, px, gw, gh, cell, dpx });
+    },
+    stop: () => fail(new Error('stopped')),
+  };
 }
 
 // ---------- materials ----------
@@ -336,7 +523,7 @@ const TRAIL_FS = `uniform sampler2D uPrev; uniform vec2 uA, uB, uTx; uniform flo
     v = max(v, smoothstep(uR, uR * 0.5, min(el, cap)) * uS);
     gl_FragColor = vec4(v, v, v, 1.0); }`;
 
-const COMP_FS = `uniform sampler2D uBase, uRev, uTrail, uDist; uniform float uAsp, uFull, uSplit, uSp, uDpx, uRes; uniform vec2 uC; uniform vec3 uCon; varying vec2 vUv;
+const COMP_FS = `uniform sampler2D uBase, uRev, uTrail, uDist; uniform float uAsp, uFull, uSplit, uSp, uDpx, uRes, uGround; uniform vec2 uC; uniform vec3 uCon, uG; varying vec2 vUv;
   void main(){
     float f = texture2D(uTrail, vUv).r, fw = max(fwidth(f), 1e-3);
     float m = smoothstep(0.35 - fw, 0.35 + fw, f);   // hard edge: step(0.35) with a one-pixel anti-alias
@@ -347,9 +534,23 @@ const COMP_FS = `uniform sampler2D uBase, uRev, uTrail, uDist; uniform float uAs
     // contour lines: rings at a fixed spacing around the mark's silhouette, faint, fading out with distance
     float d = texture2D(uDist, vUv).r * 255.0 * uDpx, k = d / uSp, w = max(fwidth(k), 1e-4);
     float ln = 1.0 - smoothstep(0.0, w * 1.1, abs(fract(k + 0.5) - 0.5));
-    base = mix(base, uCon, ln * smoothstep(20.0, 44.0, d) * (1.0 - smoothstep(90.0, 210.0, d)) * 0.75 * uRes);
+    float c = ln * smoothstep(20.0, 44.0, d) * (1.0 - smoothstep(90.0, 210.0, d)) * 0.75 * uRes;
+    base = mix(base, uCon, c);
     gl_FragColor = vec4(mix(base, texture2D(uRev, vUv).rgb, m), 1.0);
+    if (uGround < 1.0) {
+      // U106: uBase was drawn on a clear ground (premultiplied, its alpha the mark's, shadow's and ghost code's cover):
+      // lay the ground under it by uGround, then the rings and the reveal over it, and output premultiplied alpha
+      vec4 b = texture2D(uBase, vUv);
+      float a = b.a + (1.0 - b.a) * uGround;
+      vec3 pm = b.rgb + uG * (1.0 - b.a) * uGround;
+      pm = pm * (1.0 - c) + uCon * c;
+      a = a * (1.0 - c) + c;
+      pm = mix(pm, texture2D(uRev, vUv).rgb, m);
+      a = mix(a, 1.0, m);
+      gl_FragColor = vec4(a > 0.0 ? pm / a : vec3(0.0), a);
+    }
     #include <colorspace_fragment>
+    gl_FragColor.rgb *= gl_FragColor.a;
   }`;
 
 // ---------- engine ----------
@@ -367,7 +568,8 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
   host.appendChild(cv);
   const mark = (host.closest('[data-testid=hero-mark]') as HTMLElement | null) ?? host;
 
-  const renderer = new T.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: 'high-performance' });
+  // alpha: the hand-off draws the mark alone on a clear canvas (U106); at rest every pixel is opaque, as before
+  const renderer = new T.WebGLRenderer({ canvas: cv, antialias: false, alpha: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.NoToneMapping;
   renderer.shadowMap.enabled = true;
@@ -501,6 +703,8 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
       uSp: { value: 30 },
       uDpx: { value: 2 },
       uRes: { value: 1 },
+      uGround: { value: 1 },
+      uG: { value: new T.Color(GROUND) },
     },
     vertexShader: QUAD_VS,
     fragmentShader: COMP_FS,
@@ -666,6 +870,8 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
    * slices (rows at a time), so it never makes a long task; a newer layout cancels an older run.
    */
   let contourRun = 0;
+  /** The geometry worker, made as the slow part starts (null: everything on the page). */
+  let geo: Geo | null = null;
   async function contours() {
     const run = ++contourRun;
     const slice = slicer();
@@ -687,61 +893,19 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
     rt.dispose();
     plane.visible = shadowPlane.visible = true;
     ribbon.material = bone;
-    const INF = 1e6,
-      D = new Float32Array(gw * gh);
-    for (let i = 0; i < gw * gh; i++) D[i] = px[i * 4] > 127 ? 0 : INF;
-    for (let y = 0; y < gh; y++) {
-      if (y % 16 === 0) {
-        await slice();
-        if (!live()) return;
-      }
-      for (let x = 0; x < gw; x++) {
-        const i = y * gw + x;
-        let v = D[i];
-        if (x) v = Math.min(v, D[i - 1] + 3);
-        if (y) {
-          v = Math.min(v, D[i - gw] + 3);
-          if (x) v = Math.min(v, D[i - gw - 1] + 4);
-          if (x < gw - 1) v = Math.min(v, D[i - gw + 1] + 4);
-        }
-        D[i] = v;
-      }
-    }
-    for (let y = gh - 1; y >= 0; y--) {
-      if (y % 16 === 0) {
-        await slice();
-        if (!live()) return;
-      }
-      for (let x = gw - 1; x >= 0; x--) {
-        const i = y * gw + x;
-        let v = D[i];
-        if (x < gw - 1) v = Math.min(v, D[i + 1] + 3);
-        if (y < gh - 1) {
-          v = Math.min(v, D[i + gw] + 3);
-          if (x < gw - 1) v = Math.min(v, D[i + gw + 1] + 4);
-          if (x) v = Math.min(v, D[i + gw - 1] + 4);
-        }
-        D[i] = v;
-      }
-    }
-    for (let pass = 0; pass < 3; pass++) {
-      // smooth the chamfer field so the rings read as soft curves, not stairs
-      const B = new Float32Array(D);
-      for (let y = 2; y < gh - 2; y++) {
-        if (y % 8 === 0) {
+    const dpx = 2;
+    let out = geo ? await geo.field(px, gw, gh, cell, dpx).catch(() => null) : null;
+    if (!live()) return;
+    if (!out) {
+      const field = distanceField(px, gw, gh, cell, dpx);
+      for (const step of field.steps)
+        for (let y = 0; y < gh; y += 16) {
           await slice();
           if (!live()) return;
+          step(y, Math.min(gh, y + 16));
         }
-        for (let x = 2; x < gw - 2; x++) {
-          let a = 0;
-          for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) a += B[(y + j) * gw + x + i];
-          D[y * gw + x] = a / 25;
-        }
-      }
+      out = field.out;
     }
-    const dpx = 2,
-      out = new Uint8Array(gw * gh);
-    for (let i = 0; i < gw * gh; i++) out[i] = Math.min(255, Math.round(((D[i] / 3) * cell) / dpx));
     distTex.image = { data: out, width: gw, height: gh };
     distTex.needsUpdate = true;
     compMat.uniforms.uDpx.value = dpx;
@@ -984,9 +1148,13 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
       renderer.shadowMap.needsUpdate = true;
       ribbon.material = bone;
       plane.material = ghostMat;
-      scene.background = groundC;
+      // At rest the ground is the scene's background; in the hand-off rtA is drawn on a clear target (U106)
+      const clear = compMat.uniforms.uGround.value < 1;
+      scene.background = clear ? null : groundC;
+      if (clear) renderer.setClearColor(0x000000, 0);
       renderer.setRenderTarget(rtA);
       renderer.render(scene, camera);
+      if (clear) renderer.setClearColor(0x000000, 1);
       ribbon.material = obsidian;
       plane.material = obsMat;
       scene.background = obsC;
@@ -1044,23 +1212,40 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
    * screen passes), then the contour field. The first frame comes after all of it.
    */
   (async () => {
+    // made now, so it has started by the time the first glyph is extruded
+    geo = geoWorker();
     const font = await opts.font;
     if (stopped) return;
     codeFontName = font;
     setCode(glyphs.codeBreak ?? null);
     const slice = slicer();
-    const parts: Part[] = [];
-    let gi = 0;
+    // The page extrudes each glyph (three.js); the worker welds its normals meanwhile, then merges and folds them all.
+    // Without the worker, or after it fails, the page does the rest in its own slices: the same arrays either way.
+    const soups: { P: Float32Array; cap: Float32Array }[] = [];
     for (const g of glyphs.glyphs) {
       await slice();
       if (stopped) return;
       const shapes = shapesOf(g);
-      if (shapes.length) parts.push(glyphPart(shapes, gi++));
+      if (!shapes.length) continue;
+      const soup = glyphSoup(shapes, soups.length);
+      geo?.part(soups.length, soup.P, soup.cap);
+      soups.push(soup);
     }
-    await slice();
+    let arrays = geo ? await geo.ribbon(soups.length).catch(() => null) : null;
     if (stopped) return;
+    if (!arrays) {
+      const parts: Part[] = [];
+      for (const soup of soups) {
+        await slice();
+        if (stopped) return;
+        parts.push({ ...soup, N: creasedNormals(soup.P) });
+      }
+      await slice();
+      if (stopped) return;
+      arrays = ribbonArrays(parts);
+    }
     ribbon.geometry.dispose();
-    ribbon.geometry = ribbonOf(parts);
+    ribbon.geometry = geometryOf(arrays);
     // Compile every program the loop uses, in the state it draws in: three's program key holds the target's colour
     // space (any render target is linear, the screen is sRGB) and the scene's lights and shadows. The key is taken
     // synchronously inside compile(), so the target is bound only around that call, never across the await.
@@ -1120,6 +1305,13 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
     },
     away(on) {
       away = on;
+      // a tapped full reveal closes too: no obsidian rides the flight over the conversation (U3, U106)
+      if (on) setFull(0);
+    },
+    ground(g) {
+      if (compMat.uniforms.uGround.value === g) return;
+      compMat.uniforms.uGround.value = g;
+      dirty = true;
     },
     residue(k) {
       const a = ghost * (1 - k);
@@ -1133,6 +1325,7 @@ export function start(host: HTMLElement, opts: RevealOpts): Reveal {
       if (stopped) return;
       stopped = true;
       running = false;
+      geo?.stop();
       cancelAnimationFrame(raf);
       io.disconnect();
       document.removeEventListener('visibilitychange', run);

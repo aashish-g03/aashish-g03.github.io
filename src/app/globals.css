@@ -2273,6 +2273,12 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
   font: 400 11px/1.35 var(--font-mono);
   color: var(--sec);
 }
+/* More of the diagram to the right (U104): the right edge fades, the sign the starter keys use, since iOS shows no
+   scrollbar until a swipe. Not while it has keyboard focus: the mask would clip the focus ring. */
+.dsc-er[data-more]:not(:focus-visible) {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
 .links-row {
   display: flex;
   flex-wrap: wrap;
@@ -4564,11 +4570,15 @@ html:not([data-engine=on]) .composer .scr:has(.ask input:focus-visible),html.kbd
 .composer .eng::before{content:attr(data-text)}
 .composer .eng{font:400 11px/1 var(--font-mono);letter-spacing:.08em;color:#0A0D10;text-shadow:0 1px 0 rgba(230,235,240,.16),0 -1px 0 rgba(0,0,0,.4);white-space:nowrap}
 /* Ask bar A item 8 (owner, research 2 A): on the wide PLATE and FORM the engraving moves off the bezel's clipped bottom
-   edge to the metal, under the knob: mono 8.5 px, .14em, #6B7480, fading with the keys. The bezel keeps it elsewhere. */
+   edge to the metal: mono 8.5 px, .14em, #6B7480, fading with the keys. The bezel keeps it elsewhere. Like a maker's plate
+   (owner, Dec 6) it sits 12 px above the TOPIC/EMAIL divider (the field's bottom edge) in FORM, out of the field's flow,
+   and the knob stays centred in the upper panel. PLATE's field (166 px composer) has no room for the 12 px under a
+   centred knob, so there it stays in flow under the knob, which already puts it just above the divider. */
 .composer .eng-m{display:none}
 @container m (min-width:640px){
   .composer:not([data-state=bar]) .m .eng-m{display:block;font-size:8.5px;letter-spacing:.14em;color:#6B7480;text-shadow:0 1px 0 rgba(255,255,255,.7);opacity:var(--kv)}
-  .composer:not([data-state=bar]) .m .field{align-content:center;row-gap:5px}
+  .composer[data-state=plate] .m .field{align-content:center;row-gap:5px}
+  .composer[data-state=form] .m .eng-m{position:absolute;left:0;right:0;bottom:12px;text-align:center;pointer-events:none}
   .composer:not([data-state=bar]) .m .bzl .eng{visibility:hidden}
 }
 .composer .minb{all:unset;box-sizing:border-box;position:absolute;z-index:4;top:-12px;right:18px;display:flex;align-items:center;gap:6px;height:16px;overflow:visible;padding:0 8px;border-radius:4px;cursor:pointer;font:400 11px/1 var(--font-mono);color:#8D97A3;white-space:nowrap;

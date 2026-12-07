@@ -23,6 +23,11 @@ const HP = {
   markFade: [0.88, 1],
   /** The mark's residue (its ghost code, contact shadow and contour rings) fades out here, with the hero text (U16a). */
   residue: [0.15, 0.35],
+  /**
+   * The reveal's paper ground fades out here, as the chrome starts to slide in under the travelling canvas: from .15 the
+   * canvas is the mark alone, and never covers the conversation or the chrome (U106).
+   */
+  ground: [0, 0.15],
   /** The phone top bar is live from here; under reduced motion the bar appears here. */
   top: 0.6,
   /** Below this a focus entering main is a jump; above it the canvas stops taking the pointer. */
@@ -78,6 +83,8 @@ export const mount: Mount = (doc) => {
   const transcript = $('[data-testid=transcript]');
   const composer = $('[data-testid=composer]');
   const side = $('.side');
+  /** The sidebar's words (its heading and index, not the logo the mark lands in): they fade in as the mark lands (U107). */
+  const sideWords = side ? [...side.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !c.matches('.brand')) : [];
   const top = $('.top');
   const sideLogo = $<SVGElement>('[data-testid=logo-slot] svg');
   const topLogo = $<SVGElement>('.top .brand svg');
@@ -149,6 +156,7 @@ export const mount: Mount = (doc) => {
         reveal = r;
         r.away(p > 0);
         r.residue(sstep(HP.residue, p));
+        r.ground(1 - sstep(HP.ground, p));
         // The 3D mark reports its own box: travel from it once it is drawn (§7.1).
         r.onFirstFrame(() => {
           if (disposed) return;
@@ -267,8 +275,11 @@ export const mount: Mount = (doc) => {
     const hides = !done && p < (reduced ? HP.top : HP.bar[1]);
     if (hides !== composerHidden) setComposerHidden((composerHidden = hides));
 
-    // The sidebar slides in and is inert until hp 1; the phone top bar is live from .6.
+    // The sidebar slides in and is inert until hp 1; the phone top bar is live from .6. Its words fade in only as the
+    // mark lands (with the logo, HP.markFade): mid-slide they were cut at the screen's edge, and the shrinking mark
+    // crossed them (U107, owner). Opacity on each child, never an inherited property (one restyle per child).
     style(side, 'transform', done ? null : `translateX(${((e - 1) * 100).toFixed(2)}%)`);
+    for (const w of sideWords) style(w, 'opacity', lp >= 1 ? null : lp.toFixed(3));
     flag(side, 'inert', !done);
     style(top, 'transform', done ? null : `translateY(${((e - 1) * 100).toFixed(2)}%)`);
     flag(top, 'inert', p < HP.top);
@@ -299,6 +310,7 @@ export const mount: Mount = (doc) => {
     apply(p);
     reveal?.away(p > 0);
     reveal?.residue(sstep(HP.residue, p));
+    reveal?.ground(1 - sstep(HP.ground, p));
     // A measure skipped while the hero was hidden: this frame showed it again, so measure and apply on the next one.
     if (dirty && p < 1 && !written()) forceLater();
     if (load === 'wait' && p < 1 && !written()) startReveal();

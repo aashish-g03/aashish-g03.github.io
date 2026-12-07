@@ -75,3 +75,21 @@ for (const w of [320, 360, 390]) {
     }
   });
 }
+
+/**
+ * U104: Spark's data-model diagram is wider than a phone and pans in its own box; iOS shows no scrollbar until a swipe,
+ * so while more of it lies to the right its right edge fades (`data-more`), and the fade goes once it reaches the end.
+ */
+test('the data-model diagram fades its right edge while it can pan further on WebKit @wk390', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/projects/spark-lakehouse-etl/');
+  await engineOn(page);
+  await hydrated(page);
+  const er = page.locator('.dsc-er').first();
+  await er.scrollIntoViewIfNeeded();
+  await expect(er, 'more to the right: the edge fades').toHaveAttribute('data-more', '');
+  await er.evaluate((e) => e.scrollTo({ left: e.scrollWidth }));
+  await expect(er, 'at the end: no fade').not.toHaveAttribute('data-more');
+  await er.evaluate((e) => e.scrollTo({ left: 0 }));
+  await expect(er, 'back at the start: the fade returns').toHaveAttribute('data-more', '');
+});
