@@ -92,7 +92,7 @@ export const site = {
   contactUnit,
 
   gaId: 'G-TEC5KTT70E',
-  // One share image on every route (plan call P1).
+  // The share image of every route but the project pages and /experience/, which have their own (SEO T12, `pageOgImage`).
   ogImage: { url: '/og.jpg', width: 1200, height: 630, alt: `${name} · ${role}` },
   emailjs,
 } as const;

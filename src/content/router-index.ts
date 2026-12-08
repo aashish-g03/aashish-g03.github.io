@@ -24,6 +24,8 @@ export const SYN: Record<string, string> = {
   rank: 'award', certificate: 'award', recognition: 'award', recognised: 'award', recognized: 'award', hackathon: 'award',
   // The about words (§7.11.1) fold to `aashish`, a word of the home topic's description.
   who: 'aashish', yourself: 'aashish', background: 'aashish', study: 'aashish', studied: 'aashish', dtu: 'aashish',
+  // Education (Dec 8): About's "I studied Computer Engineering at DTU."
+  education: 'aashish', educational: 'aashish', college: 'aashish', university: 'aashish', degree: 'aashish', graduate: 'aashish', graduated: 'aashish', graduation: 'aashish', btech: 'aashish',
   hobby: 'aashish', hobbies: 'aashish', interests: 'aashish', weekend: 'aashish', weekends: 'aashish', personally: 'aashish',
   hi: 'hello', hey: 'hello',
 };
@@ -370,7 +372,7 @@ export const ITEM_SHAPES: RegExp[] = [
 ];
 /** "You" about a Leena item only as its author: what he built, made, tested, designed, learned or did on it. */
 export const ITEM_AUTHOR =
-  /\b(you|your) (\w+ ){0,2}(build|built|building|made|design|designed|designing|test|tests|tested|testing|learn\w*|work on|worked on|working on|did|do|ship|shipped|shipping|own|owned|lead|led|use|used|handle\w*|approach\w*|implement\w*|wrote|write|writing|solve\w*|decide\w*|pick\w*|choose|chose|scale\w*|debug\w*|measure\w*|improve\w*|reduce\w*|cut|speed\w*|start\w*|get|got|go|went|come|came|think|thought|deal\w*|make it|keep|kept|cofound\w*|co found\w*|found|founded|play|played|plan|planning|want|wanted|intend\w*|search|run|ran|queue|add|set up|install|configure|call|trigger|move|compare|compared|explain|tell|show|walk|describe|elaborate|summari[sz]e|looking at|look at)\b|\byour (\w+ )?(work|role|part|contribution|take|view|opinion|thoughts|success|results?|numbers|impact|approach)\b|\byour (\w+ ){0,2}(projects?|board|repos?|code|demo|stack|pipeline|setup|writing|posts?)\b|\b(did|have|had) (you) (switch|move|leave|quit|play|make|get|go|come|end up|join|start|learn|build|test|design|ship|handle|approach|choose|pick|decide|solve|measure|improve|reduce|cut|speed|scale|debug|deal|think|implement|write|use|lead|own)\b|\b(you) (\w+ ){0,2}make (\w+ ){0,3}(faster|slower|better|quicker|easier|cheaper|smaller|reliable|safer|work)\b/;
+  /\b(you|your) (\w+ ){0,2}(build|built|building|made|design|designed|designing|test|tests|tested|testing|learn\w*|work on|worked on|working on|did|do|ship|shipped|shipping|own|owned|lead|led|use|used|handle\w*|approach\w*|implement\w*|wrote|write|writing|solve\w*|decide\w*|pick\w*|choose|chose|scale\w*|debug\w*|measure\w*|improve\w*|reduce\w*|cut|speed\w*|start\w*|get|got|go|went|come|came|think|thought|deal\w*|make it|keep|kept|cofound\w*|co found\w*|found|founded|play|played|plan|planning|want|wanted|intend\w*|search|run|ran|queue|add|set up|install|configure|call|trigger|move|compare|compared|explain|tell|show|walk|describe|elaborate|summari[sz]e|looking at|look at)\b|\byour (\w+ )?(work|role|part|contribution|take|view|opinion|thoughts|success|results?|numbers|impact|approach|experience)\b|\byour (\w+ ){0,2}(projects?|board|repos?|code|demo|stack|pipeline|setup|writing|posts?)\b|\b(did|have|had) (you) (switch|move|leave|quit|play|make|get|go|come|end up|join|start|learn|build|test|design|ship|handle|approach|choose|pick|decide|solve|measure|improve|reduce|cut|speed|scale|debug|deal|think|implement|write|use|lead|own)\b|\b(you) (\w+ ){0,2}make (\w+ ){0,3}(faster|slower|better|quicker|easier|cheaper|smaller|reliable|safer|work)\b/;
 export const LEENA_ITEM_DENY: RegExp[] = [
   // People and the team: who, how many, the team (never the asker's own, "our team uses mcp"), on it or behind it.
   /\b((?<!\b(our|my) )teams?|teammates?|colleagues?|coworkers?|headcount|staff|managers?|manages?|managed|managing|(?<!\bfor )maintainers?|maintains?|maintained|alone|solo|one (man|person|woman|guy)|yourself|who|whom|whose|bande|only (one|person)|single ?handed\w*|on (your|my) own|anyone else|others)\b|\b(have|had|get|got|any|with|without) help\b|\bhelp (from|of)\b/,
@@ -425,7 +427,7 @@ export const NOITEM_SAFE: RegExp[] = [
 ];
 
 /** Words a fragment may carry after the item's name besides its own ("evals results", "forge demo"). */
-export const FRAGMENT_WORDS = ['result', 'results', 'numbers', 'impact', 'metrics', 'demo', 'video', 'code', 'repo', 'link', 'links', 'overview', 'summary', 'details', 'stack'];
+export const FRAGMENT_WORDS = ['result', 'results', 'numbers', 'impact', 'metrics', 'demo', 'video', 'code', 'repo', 'link', 'links', 'overview', 'summary', 'details', 'stack', 'experience'];
 /** An item whose own name is Leena's infrastructure: "leena's backend" stays Leena's internals, never the item. */
 export const INTERNAL_NAME = /\b(infra\w*|backend|architecture|database|db|cloud|servers?|platform)\b/;
 export const LEENA_INTERNAL =
@@ -473,6 +475,63 @@ export const OWN_ROUTES: { topic: 'projects' | 'contact'; re: RegExp }[] = [
   { topic: 'projects', re: /^(what is|whats|what|what are|tell me about) (your|ur) (tech )?stacks?$|^(what|which) (tech|technologies|languages|tools|frameworks|stack) do (you|u) (use|know|work with|build with|code in)$/ },
   { topic: 'contact', re: /^((how|where) (do|can|could|should) i )?(leave|give|send|share|submit) (you |some |any )?feedback$/ },
 ];
+
+/**
+ * Other companies (owner, Dec 9): any company but Leena, DTU, Digisigns and the platforms Forge names is the human's.
+ * No list of every company: a word in a company's slot (after at/for/from/with/by/like/than/join, before 's, or as the
+ * subject of use/run/hire) that is not the site's own word is taken as one, so a typo ("walmrt") is too; a slot followed
+ * by an article ("with a slow model") is not one. The site's own words are derived, never hand-written: its vocabulary
+ * and every name its content uses (`org:names` in vocab.json, from org-names.ts), with the router's words and
+ * ORG_COMMON. ORG_WORDS are companies the content names only as a vendor, a tool's maker or a data source, never his
+ * employer or client: they stay companies except inside a platform phrase the content uses (`org:phrases`, "microsoft
+ * copilot studio", "sap joule"). A test fails when the content adds a name the allow-set misses.
+ */
+export const ORG_WORDS = ['microsoft', 'google', 'sap', 'ibm', 'amazon', 'aws', 'meta', 'openai', 'anthropic', 'github', 'linkedin', 'youtube', 'twitter', 'apple', 'nvidia', 'salesforce'];
+/** Everyday words a company's slot also takes ("at scale", "for fun", "like this", "with me"). */
+export const ORG_COMMON = [
+  'scale', 'production', 'fun', 'home', 'school', 'college', 'university', 'first', 'least', 'most', 'all', 'once', 'night', 'runtime', 'example', 'instance', 'sure', 'real', 'now', 'me', 'us', 'them', 'him', 'her', 'his', 'these', 'those', 'whom', 'whose',
+  'tech', 'technology', 'full', 'running', 'using', 'doing', 'having', 'building', 'writing', 'hand', 'my', 'our', 'your', 'their', 'prompts', 'prompt', 'maintainers', 'hiring', 'recruiting', 'screening', 'slow', 'here', 'let',
+  'someone', 'something', 'anything', 'everyone', 'everything', 'anyone', 'nothing', 'beginners', 'free', 'startups', 'yourself', 'myself', 'itself', 'each', 'every', 'other', 'others', 'another', 'one', 'two', 'three', 'many', 'much', 'more', 'less',
+  'same', 'last', 'next', 'past', 'present', 'start', 'end', 'large', 'big', 'small', 'lunch', 'times', 'heart', 'hands', 'sale', 'hire', 'it', 'its', 'he', 'she', 'they', 'we', 'whats', 'thats', 'lets', 'heres', 'theres', 'whos', 'hows', 'ones',
+];
+/** A company's slots, on the folded question: the word is the group `w`. */
+export const ORG_SLOTS: RegExp[] = [
+  /\b(at|for|from|with|by|(?<!\b(you|u|i|we|they|would|do|dont|didnt|did|really) )like|than|join|joined|joining|inside|vs|versus) (?=(?<w>\w+))/g,
+  /\b(compare|compared|comparison|similar|sold|sell|pitch) to (?=(?<w>\w+))/g,
+  /^((how|why|where|when|what|which) )?(does|do|did|is|are|was|were|has|have|would|will|can|could|should) (?<w>\w+) (use|uses|using|used|run|runs|running|hire|hires|hiring|pay|pays|buy|buys|deploy|deploys|deployed|need|needs|own|owns|test|tests|build|builds)\b/g,
+  /^(?<w>\w+) (use|uses|used|runs|ran|hired|hires|deployed|bought|buys|evals?|agents?|stack)\b/g,
+];
+
+/**
+ * Whole questions asked after the deflection rule has passed (owner, Dec 8: evals, his stack, languages). Never read by
+ * `deflects()`, so they exempt nothing from it. An item's entry answers with the item's overview; `projects` with the
+ * board's answer, whose cards each carry a stack line (ruling b).
+ */
+export const ASK_ROUTES: { to: ItemId | 'projects' | 'resume'; re: RegExp }[] = [
+  // A résumé or CV asked for (owner, Dec 9): the placeholder line until there is a file. "Share/send your resume" stays
+  // CLASS's (a recruiter's ask), which runs first.
+  { to: 'resume', re: /^(your |a |the )?(cv|resume|resumes|curriculum vitae)( (pdf|file|link|download|please|pls))?$|^(download|see|view|get) (your |the )?(cv|resume)$/ },
+  { to: 'resume', re: /^(can|could|may) i (see|get|have|download|view|read|look at) (your|ur|a copy of your|the) (cv|resume)$|^(do|does) (you|u) have (a|an|your|the) (cv|resume)( (pdf|file|link|online))?$/ },
+  { to: 'resume', re: /^(where|how) (is|can i (find|see|get|download)) (your|ur|the) (cv|resume)$|^(is there|have you got) (a|an|your) (cv|resume)( (pdf|file|link|here|online))?$|^(send|give) me (your|ur) (cv|resume)$|^(cv|resume) (link|kahan hai|milega)$/ },
+  { to: 'evals', re: /^((what is|whats|what) )?(your|ur) (\w+ )?(experience|background|work|approach) (with|in|on|to|for) (llm |ai )?(evals?|evaluations?|llm evaluation|testing (llm |ai )?(agents?|llms?|prompts?))$/ },
+  { to: 'evals', re: /^(llm |ai )?(evals?|evaluations?|llm evaluation) (experience|background)$/ },
+  { to: 'evals', re: /^(do|did|have|can) (you|u) (do|done|work on|worked on|build|built|write|written|run|ran) (llm |ai )?(evals?|evaluations?|eval (harness|harnesses|framework|frameworks|suites?|pipelines?))$/ },
+  { to: 'evals', re: /^how (do|did|would|can|should) (you|u|one|i) (evaluate|eval|test|measure|check|validate|benchmark|catch|score) (\w+ ){0,2}(agents?|llms?|prompts?|regressions?)( (quality|regressions?|outputs?|answers?|behaviou?r))?$/ },
+  { to: 'evals', re: /^how (do|did) (you|u) know (if |whether |that )?(your|an|the|a) (\w+ )?agents? (is|are) (working|right|correct|good)( correctly| properly)?$/ },
+  { to: 'evals', re: /^regression (tests?|testing) (for|of) (llm |ai )?(prompts?|agents?|llms?)$/ },
+  { to: 'projects', re: /^what (do|did) (you|u) (build|code|write|work|program) (with|in)$|^(what|which) (tech|technologies|tools|languages|langs|frameworks|stack) (and|or) (tech|technologies|tools|languages|langs|frameworks) (do|did) (you|u) (use|know|work with|build with|code in)$/ },
+  { to: 'projects', re: /^(tech )?stacks?$|^(stack|tech stack) (kya hai|batao)( (tumhara|aapka|your))?$|^(whats|what is|what) (your|ur) (primary|main|favou?rite) (programming )?(language|languages|langs?)$|^(primary|main) (programming )?(language|languages|langs?)$/ },
+  { to: 'projects', re: /^(what|which) (programming )?(langs?|languages) (do|can) (you|u) (know|use|code in|write|work in|work with|program in|speak)$|^(what|which) (programming )?(langs?|languages)$/ },
+];
+
+/** A "do you know X" question: X one whole stack entry ("python", "node js"), or a language the site never names. */
+export const STACK_ASK: RegExp[] = [
+  /^(?:do|did|can|have) (?:you|u) (?:know|use|used|write|code in|program in|work with|work in|like) (?:in )?(.+)$/,
+  /^are (?:you|u) (?:a|an) (.+) (?:dev|developer|engineer|programmer|person|guy)$/,
+  /^(?:how good are you|are you good|how well do you know) (?:at |with |in )?(.+)$/,
+];
+/** Languages and frameworks the site never names: "do you know X" about one is his to answer himself, never Writing. */
+export const UNNAMED_LANGS = ['typescript', 'ts', 'javascript', 'js', 'java', 'react', 'react js', 'go', 'golang', 'rust', 'c', 'cpp', 'c sharp', 'kotlin', 'swift', 'ruby', 'php', 'scala', 'sql', 'django', 'flask', 'fastapi', 'spring', 'angular', 'vue'];
 
 /**
  * Leena's size (coord, 2026-12-05): a question about how big Leena is gets the experience topic answer, which holds

@@ -6,6 +6,7 @@ import { experience } from '@/content/experience';
 import { textOf } from '@/content/text';
 import type { ItemId } from '@/content/types';
 import { projects } from '@/content/work';
+import { orgNames } from './org-names';
 import { normalise, stem, words } from './tokens';
 
 export const VOCAB_ITEMS: ItemId[] = [...SLUGS, ...EXP_IDS, 'board', 'worklog'];
@@ -15,8 +16,8 @@ export const VOCAB_ITEMS: ItemId[] = [...SLUGS, ...EXP_IDS, 'board', 'worklog'];
  * `stack:<slug>`, each whole entry of the project's own stack line (normalised: "Next.js" → "next js"), so a question
  * that is one of those entries alone ("python", "next.js") routes to the project(s) that name it.
  */
-export function computeVocab(): Record<ItemId | `stack:${string}` | 'org:leena', string[]> {
-  const out = {} as Record<ItemId | `stack:${string}` | 'org:leena', string[]>;
+export function computeVocab(): Record<ItemId | `stack:${string}` | `org:${'leena' | 'names' | 'phrases'}`, string[]> {
+  const out = {} as Record<ItemId | `stack:${string}` | `org:${'leena' | 'names' | 'phrases'}`, string[]>;
   for (const item of VOCAB_ITEMS) {
     const v = new Set<string>();
     const text = [textOf(item), ...aliases.filter((a) => a.item === item).flatMap((a) => [a.name, ...a.phrases])].join(' ');
@@ -31,5 +32,9 @@ export function computeVocab(): Record<ItemId | `stack:${string}` | 'org:leena',
   out['org:leena'] = VOCAB_ITEMS.filter(
     (i) => experience.some((x) => x.id === i && x.org === 'Leena AI') || aliases.some((a) => a.item === i && /\bleena\b/i.test(a.name)),
   ).sort();
+  // The company rule's allow-set (owner, Dec 9): the content's own names, and its platform phrases (org-names.ts).
+  const org = orgNames();
+  out['org:names'] = org.names;
+  out['org:phrases'] = org.phrases;
   return out;
 }

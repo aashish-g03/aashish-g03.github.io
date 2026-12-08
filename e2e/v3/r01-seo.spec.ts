@@ -3,11 +3,32 @@ import { test, expect } from './fixtures';
 import { projects } from '@/content/work';
 import { site } from '@/content/site';
 
-/** R1 (§4.1): titles, descriptions, canonicals and og:url unique per route; one shared og.jpg (plan call P1). */
+/** R1 (§4.1): titles, descriptions, canonicals and og:url unique per route; og.jpg shared but for the pages with their own (T12). */
 
 const PAGES = ['/', '/projects/', '/projects/handoff-graph/', '/projects/crewmate/', '/projects/spark-lakehouse-etl/', '/projects/resume-forge/', '/experience/', '/contact/'];
 
-test('every page has a unique title, description, canonical and og:url; one shared og.jpg @d1440', async ({ page }) => {
+/**
+ * SEO T12: the pages with their own share image (public/og/, from scripts/make-og-pages.mjs); the rest share og.jpg, the
+ * spark-lakehouse-etl and resume-forge pages too until their new visuals land (owner, Dec 9).
+ */
+const OWN_OG: Record<string, string> = {
+  '/projects/handoff-graph/': '/og/handoff-graph.jpg',
+  '/projects/crewmate/': '/og/crewmate.jpg',
+  '/experience/': '/og/experience.jpg',
+};
+
+/** A JPEG's [width, height], from its first SOF0–SOF2 frame header. */
+function jpegSize(b: Buffer): [number, number] {
+  expect(b.subarray(0, 3).toString('hex')).toBe('ffd8ff');
+  for (let i = 2; i < b.length; ) {
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xc2) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  throw new Error('no SOF marker');
+}
+
+test('every page has a unique title, description, canonical and og:url; share images as T12 sets them @d1440', async ({ page }) => {
   const seen = { title: new Set<string>(), description: new Set<string>(), canonical: new Set<string>() };
   for (const p of PAGES) {
     await page.goto(p);
@@ -21,10 +42,30 @@ test('every page has a unique title, description, canonical and og:url; one shar
       seen[k].add(v);
     }
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', canonical);
-    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /\/og\.jpg$/);
-    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', /\/og\.jpg$/);
+    const img = `https://www.aashishgupta.tech${OWN_OG[p] ?? '/og.jpg'}`;
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', img);
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute('content', img);
+    await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
+    await expect(page.locator('meta[property="og:image:width"]')).toHaveAttribute('content', '1200');
+    await expect(page.locator('meta[property="og:image:height"]')).toHaveAttribute('content', '630');
+    await expect(page.locator('meta[property="og:image:alt"]')).toHaveAttribute('content', /\S/);
   }
   expect(fs.existsSync('out/og.jpg')).toBe(true);
+});
+
+test('the pages with their own share image each have a distinct 1200×630 JPEG in the export @d1440', () => {
+  const files = Object.values(OWN_OG);
+  expect(new Set(files).size).toBe(files.length);
+  for (const f of files) {
+    const b = fs.readFileSync(`out${f}`);
+    expect(jpegSize(b), f).toEqual([1200, 630]);
+    expect(b.length, f).toBeLessThan(200_000);
+  }
+  expect(jpegSize(fs.readFileSync('out/og.jpg'))).toEqual([1200, 630]);
+  // Not hashed, so never immutable: a day, then revalidated in the background (Dec 9).
+  expect(fs.readFileSync('out/_headers', 'utf8')).toMatch(/^\/og\/\*\n {2}Cache-Control: public, max-age=86400, stale-while-revalidate=604800$/m);
+  // No candidate folder ships (the owner picked Handoff Graph's figure card, Dec 9).
+  expect(fs.existsSync('out/og/alt'), 'no /og/alt/ in the export').toBe(false);
 });
 
 // SEO T5a: one <h1> per page as served (the export's HTML, what a crawler reads); a project page's is the project's name.

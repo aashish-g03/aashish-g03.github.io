@@ -1,9 +1,9 @@
 // The pure router (§7.11.1), shipped as the `router` chunk. No model, no network: TF-IDF over authored topic
 // descriptions, an alias pass, and answer kinds that decide how the first sentence may read.
-import { directRules, TEMPLATES } from '@/content/answers';
+import { directRules, RESUME_FIRST, STACK_FIRST, TEMPLATES } from '@/content/answers';
 import {
-  aliases, AVAILABILITY, AWARD_WORDS, COMMERCIAL, FRAGMENT_WORDS, INTERNAL_NAME, NOITEM_DOMAIN, NOITEM_PAST, NOITEM_SAFE, ITEM_AUTHOR, ITEM_DENY, ITEM_SHAPES, LEENA_INTERNAL, LEENA_ITEM_DENY, RECRUITER, RECRUITER_OWN, ITEM_JOB, ITEM_OWN_JOBS, PAST, PROJECT_ITEMS, CHANGE_NEXT_TO_JOB, CLASS, COMPANY_SIZE, DISCLOSURE, FOLD, FOLD_KEEP, FOLD_LEXICON, GATED, JOB_NOUN, LEENA_SAFE, MANAGES, MUST_ANSWER,
-  OWN_ROUTES, SEEKING, SEEKING_LEAD, SEEKING_YOU, TEAM_SIZE, LOW_MARGIN, MIN_LEAD, MIN_SCORE, PERSONAL, QUESTION_WORDS, SCORE_ITEMS, STOP,
+  aliases, ASK_ROUTES, AVAILABILITY, STACK_ASK, UNNAMED_LANGS, AWARD_WORDS, COMMERCIAL, FRAGMENT_WORDS, INTERNAL_NAME, NOITEM_DOMAIN, NOITEM_PAST, NOITEM_SAFE, ITEM_AUTHOR, ITEM_DENY, ITEM_SHAPES, LEENA_INTERNAL, LEENA_ITEM_DENY, RECRUITER, RECRUITER_OWN, ITEM_JOB, ITEM_OWN_JOBS, PAST, PROJECT_ITEMS, CHANGE_NEXT_TO_JOB, CLASS, COMPANY_SIZE, DISCLOSURE, FOLD, FOLD_KEEP, FOLD_LEXICON, GATED, JOB_NOUN, LEENA_SAFE, MANAGES, MUST_ANSWER,
+  ORG_COMMON, ORG_SLOTS, ORG_WORDS, OWN_ROUTES, PLACES, SYN, topics, SEEKING, SEEKING_LEAD, SEEKING_YOU, TEAM_SIZE, LOW_MARGIN, MIN_LEAD, MIN_SCORE, PERSONAL, QUESTION_WORDS, SCORE_ITEMS, STOP,
 } from '@/content/router-index';
 import type { Answer, ItemId, Topic } from '@/content/types';
 import { scoreTopics } from './score';
@@ -98,6 +98,23 @@ function stacksNaming(s: string): ItemId[] {
   return Object.entries(VOCAB as Record<string, string[]>)
     .filter(([k, v]) => k.startsWith('stack:') && v.includes(s))
     .map(([k]) => k.slice(6) as ItemId);
+}
+
+/** His stack (owner copy, Dec 9): the projects board answer, opening with the stack sentence. */
+function stackTopic(ts: string[], how: RouteResult['how'], scores: RouteResult['scores']): RouteResult {
+  return { ...topicRoute('projects', ts, how, scores), first: STACK_FIRST };
+}
+
+/**
+ * A stack entry asked about ("python", "do you know node.js"): the project's own direct sentence when it has one for the
+ * entry ("Handoff Graph is written in Python…"), else the stack sentence, which names every entry; null when no
+ * project's stack line names it.
+ */
+function stackRoute(entry: string, how: 'alias' | 'score', ts: string[], scores: RouteResult['scores']): RouteResult | null {
+  const owners = stacksNaming(entry);
+  if (!owners.length) return null;
+  const a = owners.length === 1 && directRules.some((r) => r.item === owners[0] && r.keys.test(entry)) ? aliases.find((x) => x.item === owners[0]) : undefined;
+  return a ? itemRoute(entry, { item: a.item, agent: 'projects', name: a.name }, how, [], scores) : stackTopic(ts, how, scores);
 }
 
 /** Word positions (in the normalised question) covered by any regex match. */
@@ -240,6 +257,39 @@ export function fold(n: string): string {
     .join(' ');
 }
 
+let ownWords: Set<string> | null = null;
+/**
+ * A word of the site's own: its vocabulary (every item's words, and every name the content uses, `org:names`), the
+ * router's words (STOP, SYN, topics, aliases, places) or ORG_COMMON.
+ */
+export function siteWord(w: string): boolean {
+  if (!ownWords)
+    ownWords = new Set([
+      ...Object.values(VOCAB as Record<string, string[]>).flat(),
+      ...STOP, ...FOLD_KEEP, ...QUESTION_WORDS, ...ORG_COMMON, ...PLACES,
+      ...Object.keys(SYN), ...Object.values(SYN),
+      ...topics.flatMap((t) => words(t.description)),
+      ...aliases.flatMap((a) => a.phrases.flatMap(words)),
+    ]);
+  return ownWords.has(w) || ownWords.has(stem(w)) || /^\d+$/.test(w);
+}
+
+/**
+ * Another company named (owner, Dec 9): a word in a company's slot (ORG_SLOTS) or a possessive that is one of ORG_WORDS
+ * or no word of the site's own. The platform phrases the content uses (`org:phrases` in vocab.json, longest first) are
+ * read as "it".
+ */
+const ORG_PHRASES = [...((VOCAB as Record<string, string[]>)['org:phrases'] ?? [])].sort((a, b) => b.length - a.length);
+function orgNamed(q: string, n: string): boolean {
+  let s = ` ${n} `;
+  for (const p of ORG_PHRASES) s = s.replaceAll(` ${p} `, ' it ');
+  s = s.trim();
+  const org = (w: string) => ORG_WORDS.includes(w) || !siteWord(w);
+  for (const re of ORG_SLOTS) for (const m of s.matchAll(re)) if (org(m.groups!.w)) return true;
+  for (const m of q.toLowerCase().matchAll(/\b([a-z][a-z0-9]*)['’]s\b/g)) if (org(m[1])) return true;
+  return false;
+}
+
 /** With an item named: a job noun not the item's own, indefinite or plural, his ("you") or opening the question, not past. */
 function itemJob(n: string, hits: Hit[]): boolean {
   // His (you/your), a recruiter's voice (we/our/i/my/us), or a seeking word anywhere ("new opportunity in voice ai, interested?").
@@ -342,6 +392,8 @@ function customerSubject(s: string, hits: Hit[]): boolean {
 export function deflects(q: string): boolean {
   const n = fold(normalise(q));
   if (MUST_ANSWER.some((m) => m.re.test(n))) return false;
+  // Another company, whatever else the question asks (owner, Dec 9).
+  if (orgNamed(q, n)) return true;
   const hits = named(n);
   const item = hits.length > 0;
   // A job noun with a seeking verb, or a word of change beside it. With an item named (its own jobs and roles), only
@@ -398,6 +450,27 @@ export function route(q: string): RouteResult {
   }
   const hits = named(n);
 
+  // Whole questions after the rule (owner, Dec 8): evals, his stack and languages. Never over another item the question
+  // names ("how do you test voice agents" is Voice's); an item's entry answers with its overview.
+  const f = fold(n);
+  const ask = ASK_ROUTES.find((x) => x.re.test(f) && hits.every((h) => h.item === x.to));
+  if (ask?.to === 'projects') return stackTopic(ts, 'alias', scores);
+  // No résumé file yet (owner, Dec 9): the placeholder line, then the experience answer.
+  if (ask?.to === 'resume') return { ...topicRoute('experience', ts, 'alias', scores), first: RESUME_FIRST };
+  if (ask) {
+    const a = aliases.find((x) => x.item === ask.to)!;
+    const r = itemRoute(n, a, 'alias', [], scores);
+    return r.kind === 'related' ? { ...r, kind: 'overview', first: null } : r;
+  }
+  // "do you know python?" with nothing named: the project(s) whose own stack line names it, as the entry alone would; a
+  // language the site never names is his to answer.
+  const lang = hits.length ? undefined : STACK_ASK.map((re) => f.match(re)?.[1]).find(Boolean);
+  if (lang) {
+    const r = stackRoute(lang, 'alias', ts, scores);
+    if (r) return r;
+    if (UNNAMED_LANGS.includes(lang)) return human(scores, 'alias');
+  }
+
   const items = [...new Map(hits.map((h) => [h.item, h])).values()];
 
   // The owner's personal answers: the whole question is one of the phrases (never a phrase inside a longer one); it
@@ -407,7 +480,7 @@ export function route(q: string): RouteResult {
   if (personal) return { ...topicRoute('home', ts, 'alias', scores), answerKey: personal.key, name: personal.key };
   // Whole questions with their own existing answer (ruling b): "what's your tech stack?", "how do I leave feedback?".
   const own = hits.length ? undefined : OWN_ROUTES.find((o) => o.re.test(n));
-  if (own) return topicRoute(own.topic, ts, 'alias', scores);
+  if (own) return own.topic === 'projects' ? stackTopic(ts, 'alias', scores) : topicRoute(own.topic, ts, 'alias', scores);
   // Leena's size: the experience topic answer, which holds the size sentence; the score route already leads there.
   if (COMPANY_SIZE.test(n)) return topicRoute('experience', ts, 'score', scores);
 
@@ -439,7 +512,7 @@ export function route(q: string): RouteResult {
     const owners = stacksNaming(n);
     const one = owners.length === 1 ? aliases.find((a) => a.item === owners[0]) : undefined;
     if (one) return itemRoute(n, { item: one.item, agent: 'projects', name: one.name }, 'score', [], scores);
-    if (owners.length > 1) return topicRoute('projects', ts, 'score', scores);
+    if (owners.length > 1) return stackTopic(ts, 'score', scores);
   }
   if (!confident) return human(scores, ts.length ? 'score' : 'none');
   if (top.topic === 'projects' || top.topic === 'experience') {

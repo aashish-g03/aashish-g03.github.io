@@ -13,6 +13,7 @@
     "test": "vitest run",
     "e2e": "playwright test --grep-invert '@rec|@timing'",
     "serve": "serve out -l 4173",
+    "og:pages": "node scripts/make-og-pages.mjs",
     "denylist": "node scripts/denylist.mjs",
     "gate:links": "linkinator out --recurse --skip '^(?!http://localhost)' && (linkinator out --recurse --skip 'linkedin\\.com|lnkd\\.in|railway\\.app|aashishgupta\\.tech' --timeout 15000 || echo 'external link warnings above (non-blocking)')",
     "gate:lh": "set -o pipefail; lhci autorun --config=./lighthouserc.desktop.json --upload.target=filesystem --upload.outputDir=${V3_EVIDENCE_DIR:-.evidence/adhoc}/lh-desktop && lhci autorun --upload.target=filesystem --upload.outputDir=${V3_EVIDENCE_DIR:-.evidence/adhoc}/lh-mobile && lhci autorun --config=./lighthouserc.applied.json --upload.target=filesystem --upload.outputDir=${V3_EVIDENCE_DIR:-.evidence/adhoc}/lh-mobile-applied",

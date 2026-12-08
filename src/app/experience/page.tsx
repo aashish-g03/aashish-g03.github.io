@@ -1,4 +1,4 @@
-import { pageMeta } from '@/app/meta';
+import { pageMeta, pageOgImage } from '@/app/meta';
 import { Chrome } from '@/components/chrome/Chrome';
 import { ExpGrid } from '@/components/experience/ExpGrid';
 import { AnswerTemplates } from '@/components/home/AnswerTemplates';
@@ -7,7 +7,12 @@ import { JsonLd } from '@/components/JsonLd';
 import { experiencePage } from '@/content/experience';
 import { pageCopy, personPageLd } from '@/content/seo';
 
-export const metadata = pageMeta('/experience/', pageCopy.experience.title, pageCopy.experience.description);
+export const metadata = pageMeta(
+  '/experience/',
+  pageCopy.experience.title,
+  pageCopy.experience.description,
+  pageOgImage('experience', pageCopy.experience.title),
+);
 
 export default function Experience() {
   return (

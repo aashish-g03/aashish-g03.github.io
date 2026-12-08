@@ -201,6 +201,14 @@ export const answers: Record<Answer['key'], Answer> = {
   human: { key: 'human', text: ['That one is for me to answer myself. Your question is in the message form below; SEND delivers it to me.'], links: [] },
 };
 
+/**
+ * Owner copy (Dec 9), each the first sentence of a routed answer: his stack (before the projects board answer), and the
+ * résumé placeholder (before the experience answer) until the owner sends a résumé URL.
+ */
+export const STACK_FIRST =
+  'Python with FalkorDB and MCP for Handoff Graph, Node.js for crewmate, PySpark and Iceberg for spark-lakehouse-etl, and Next.js, Fastify, Postgres and Redis for Resume Forge.';
+export const RESUME_FIRST = "There's no résumé file here; the Experience page is the long version.";
+
 /** The direct sentences (§7.11.1), row for row. `keys` and `intent` run on the normalised question. */
 export const directRules: DirectRule[] = [
   { item: 'crewmate', keys: /\bkimi\b/i, neutral: 'crewmate runs Codex and Gemini.', evidence: ['Codex and Gemini'] },
@@ -259,6 +267,13 @@ export const directRules: DirectRule[] = [
     intent: /^is (handoff graph|handoff) (open source|public|on github)$/i,
     polar: 'Yes: the repo is public, with a live demo.',
     evidence: ['Repo', 'Live demo'],
+  },
+  {
+    // Owner copy (Dec 9): "do you know python?".
+    item: 'handoff-graph',
+    keys: /\bpython\b/i,
+    neutral: 'Handoff Graph is written in Python, with FalkorDB and MCP.',
+    evidence: ['Python · FalkorDB · MCP'],
   },
   {
     item: 'resume-forge',
