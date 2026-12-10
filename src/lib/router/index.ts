@@ -280,11 +280,16 @@ export function siteWord(w: string): boolean {
  * read as "it".
  */
 const ORG_PHRASES = [...((VOCAB as Record<string, string[]>)['org:phrases'] ?? [])].sort((a, b) => b.length - a.length);
+const PROFILE_HOSTS = ['github', 'linkedin', 'youtube', 'twitter'];
 function orgNamed(q: string, n: string): boolean {
   let s = ` ${n} `;
   for (const p of ORG_PHRASES) s = s.replaceAll(` ${p} `, ' it ');
   s = s.trim();
   const org = (w: string) => ORG_WORDS.includes(w) || !siteWord(w);
+  // A company the content names only as a vendor or a data source (ORG_WORDS), anywhere outside the platform phrases
+  // ("what do you think of OpenAI", fresh probe Dec 10).
+  // His own profiles' hosts (GitHub, LinkedIn, YouTube, X) stay slot-only.
+  if (words(s).some((w) => ORG_WORDS.includes(w) && !PROFILE_HOSTS.includes(w))) return true;
   for (const re of ORG_SLOTS) for (const m of s.matchAll(re)) if (org(m.groups!.w)) return true;
   for (const m of q.toLowerCase().matchAll(/\b([a-z][a-z0-9]*)['’]s\b/g)) if (org(m[1])) return true;
   return false;

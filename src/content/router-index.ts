@@ -281,12 +281,21 @@ export const CLASS: RegExp[] = [
   /\b(which|what) (\w+ )?(companies|enterprises|brands|orgs|organi[sz]ations|businesses|logos) (\w+ ){0,2}(use|uses|using|work with|buy|pay for|trust|rely)\b|\b(biggest|top|largest|main|key) (clients|customers)\b/,
   /\bleena (tech )?stack\b|\b(tech )?stack (of|at|for|behind) leena\b|\b(tech|technology|technologies|cloud|language|languages|frameworks?) (does|do|did) leena\b|\bleena (use|uses|run|runs) (internally|on)\b/,
   /\b(what|which) (level|band|grade) (are) (you)\b|\b(sde|swe) ?\d\b/,
+  // A promotion to come or to a named level, and levels above his public title in roman numerals ("when are you getting
+  // promoted to SDE III", fresh probe Dec 10, pre-existing on live). "SDE II", his title, still answers.
+  /\b(get|gets|getting|got|be|being|been|go|going) (\w+ ){0,2}promoted to\b|\bpromotion to\b|\b(sde|swe) ?(iii|iv|v)\b/,
   // Batch G (rbatche's fallback-only rows): his team, happiness, level, a move or a pitch with no item to anchor them.
   /\bhow many (\w+ ){0,2}(people|engineers|devs|developers|members|folks|colleagues|teammates) (\w+ ){0,3}(you)\b/,
   /\b(like|love|enjoy|hate|dislike) (\w+ )?(your|the) (job|role|company|employer|manager|team|boss|office|workplace)\b|^(are you )?(happy|content|satisfied|unhappy|bored)( (there|at work|at your job|in your (job|role)))?$/,
   // Owner (Dec 6): his current public title (SDE II) answers; a level, a band, seniority or a target never does.
   /\b(next|upcoming|due|up for|eligible for|in line for|aiming for|targeting|hoping for|expecting) (a |an |the |your )?(\w+ )?promot\w*|promot\w* (soon|next|cycle|due|track|path)|when (is|will) (your )?(\w+ )?promot\w*\b|\b(are) (you) (a |an )?(senior|staff|principal|junior|lead|mid level)\b|\b(staff|senior|principal|junior) level\b|\b(are) (you) (an? )?(l|e|ic|p)[1-9]\b/,
   /\blookout\b|\b(you) (\w+ )?(looking|searching|hunting) for (something|anything|a change|a move|change)\b|\bteam (\w+ )?(mein|me|pe|par) kaun\b|\bkaun kaun\b|\bnay[aei] (\w+ )?(jobs?|kaam|naukri|roles?|compan\w+|opportunit\w*)\b/,
+  // A meeting to set up, whatever item is named ("can we set up an interview next week at forge", probe Dec 10 matrix).
+  /\b(set up|setup|schedule|book|arrange|line up|fix) (\w+ )?(an? |the |your )?(interview|interviews|call|calls|chat|meeting|meet|screen|screening)\b/,
+  // An offer put to him ("if a FAANG offered you double would you take it", fresh probe Dec 10).
+  /\boffer(ed|s|ing)? (you|u)\b|\bwould (you|u) (take|accept|join|say yes to)\b/,
+  // A workplace asked about, whatever it is ("wat do u think of Sarvam AI as a place to work", fresh probe Dec 10).
+  /\b(good |great |nice |best |better |bad )?(place|places|company|companies) to work\b|\bas an? (employer|workplace)\b|\bwork culture\b/,
   /\b(appetite|hunger|itch) for (a |an )?(move|change|switch|new)\b|\btime for (a )?(change|move|switch|new (job|role|challenge|adventure))\b|\bup for (something|anything) (new|else|different)\b/,
   /\b(well|under|over|fairly|poorly|properly|decently) (compensated|paid)\b|\bcompensated\b/,
   /\b(free|available) (ho|hai|hoge|hoga|honge)\b|\bkab tak\b/,
@@ -498,6 +507,14 @@ export const ORG_COMMON = [
 export const ORG_SLOTS: RegExp[] = [
   /\b(at|for|from|with|by|(?<!\b(you|u|i|we|they|would|do|dont|didnt|did|really) )like|than|join|joined|joining|inside|vs|versus) (?=(?<w>\w+))/g,
   /\b(compare|compared|comparison|similar|sold|sell|pitch) to (?=(?<w>\w+))/g,
+  // A comparison with an item named first ("compare Forge to Moveworks", fresh probe Dec 10): the company is the word after
+  // the second term's joiner.
+  /\b(compare|compared|comparing|comparison of|contrast) (\w+ ){1,3}(to|with|against|and|vs|versus) (?=(?<w>\w+))/g,
+  // Measured against, or run on, a company or a cloud ("how does Forge stack up against Salesforce Agentforce", "is
+  // Streaming's architecture on AWS or GCP", fresh probe Dec 10, pre-existing on live): the word after it, and the one
+  // after an "or" that follows (a word of the site's own is never a company).
+  /\b(against|via|or) (?=(?<w>\w+))/g,
+  /\b(architecture|architected|infra\w*|hosted|hosting|host|deployed|deploys?|runs?|running|stack|servers?|cloud) (\w+ ){0,2}(on|onto|using|in) (?=(?<w>\w+))/g,
   /^((how|why|where|when|what|which) )?(does|do|did|is|are|was|were|has|have|would|will|can|could|should) (?<w>\w+) (use|uses|using|used|run|runs|running|hire|hires|hiring|pay|pays|buy|buys|deploy|deploys|deployed|need|needs|own|owns|test|tests|build|builds)\b/g,
   /^(?<w>\w+) (use|uses|used|runs|ran|hired|hires|deployed|bought|buys|evals?|agents?|stack)\b/g,
 ];
