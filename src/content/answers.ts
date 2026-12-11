@@ -74,7 +74,7 @@ export const answers: Record<Answer['key'], Answer> = {
     key: 'forge',
     open: { label: 'Open Leena AI Forge', href: '/experience/#forge' },
     text: [
-      "I built the agent-to-agent layer and the MCP tools and connections behind Forge, Leena's platform for shipping AI agents. Forge itself is a conversational assistant in Leena's AI Colleagues Studio: it builds AI Colleagues, tools and triggers from a description, acting as the user within their role, and every change is approved and audit-logged. The outside-agent side lets other agents use Leena's orchestrator, each limited to what it's allowed to touch. In the product, Leena's MCP & A2A server lets agents such as Microsoft Copilot Studio, or any MCP or A2A client, talk to an AI Colleague as a sub-agent, with one OAuth app for both and every interaction tied to a specific user.",
+      "I worked on the agent-to-agent layer and built the MCP tools and connections behind Forge, Leena's platform for shipping AI agents. Forge itself is a conversational assistant in Leena's AI Colleagues Studio: it builds AI Colleagues, tools and triggers from a description, acting as the user within their role, and every change is approved and audit-logged. The outside-agent side lets other agents use Leena's orchestrator, each limited to what it's allowed to touch. In the product, Leena's MCP & A2A server lets agents such as Microsoft Copilot Studio, or any MCP or A2A client, talk to an AI Colleague as a sub-agent, with one OAuth app for both and every interaction tied to a specific user.",
     ],
     links: [ext('Forge · Leena docs', LD('forge-overview-and-getting-started')), ext('MCP & A2A · Leena docs', LD('a2a-mcp-server')), ext('Launch video', 'https://www.youtube.com/watch?v=zmVi0VZ6mfs')],
     ...expShort('Leena AI Forge'),
@@ -167,7 +167,7 @@ export const answers: Record<Answer['key'], Answer> = {
     key: 'experience',
     open: { label: 'Open Forge', href: '/experience/#forge' },
     text: [
-      "At Leena AI, since January 2024: I started as an intern and I'm an SDE II now. The piece I'd lead with is Forge, where I built the agent-to-agent layer and the MCP tools and connections. Leena AI is about 300 people.",
+      "At Leena AI, since January 2024: I started as an intern and I'm an SDE II now. The piece I'd lead with is Forge, where I worked on the agent-to-agent layer and built the MCP tools and connections. Leena AI is about 300 people.",
     ],
     links: [],
     short: "That's on my Experience page. I've opened Forge, the piece I'd lead with.",
@@ -294,10 +294,10 @@ export const directRules: DirectRule[] = [
   {
     item: 'forge',
     keys: /\b(mcp|a2a|agent to agent)\b/i,
-    neutral: 'I built the agent-to-agent layer and the MCP tools and connections behind Forge.',
+    neutral: 'I worked on the agent-to-agent layer and built the MCP tools and connections behind Forge.',
     intent: /^did you (build|make) (the )?(mcp tools|a2a layer|agent to agent layer)( (on|for|behind) forge)?$/i,
-    polar: 'Yes: I built the agent-to-agent layer and the MCP tools and connections behind Forge.',
-    evidence: ['the agent-to-agent layer and the MCP tools and connections behind Forge'],
+    polar: 'I worked on it, and built the MCP tools and connections behind Forge.',
+    evidence: ['the MCP tools and connections behind Forge'],
   },
   {
     // Not in §7.11.1's table (lead ruling, checkpoint 2): "how accurate is the resume matching" gets the measured fact.

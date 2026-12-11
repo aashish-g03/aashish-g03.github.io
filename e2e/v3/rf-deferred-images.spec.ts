@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { DEFERRED_PAGES, deferredAt } from './deferred';
+import { toTop } from './media';
 
 /**
  * Deferred images (§3.2, §11.3 R4; Task 26b). The project strip slides and every Experience slide but the page's LCP
@@ -49,7 +50,7 @@ const seen = (page: Page): Promise<Seen> =>
               ![...(last.el.parentElement?.tagName === 'PICTURE' ? last.el.parentElement.querySelectorAll('source') : [])].some(
                 (x) => matchMedia(x.getAttribute('media') ?? 'all').matches,
               ),
-            first: !!last.el && last.el === document.querySelector('.dsc-strip figure:not(.sc) img'),
+            first: !!last.el && last.el === document.querySelector(':is(.dsc-strip, .dsc-sbox > .exp-strip) figure:not(.sc) img'),
             el: last.el
               ? `${last.el.tagName.toLowerCase()} ${last.el.getAttribute('src') ?? (last.el.textContent ?? '').trim().slice(0, 40)}`
               : 'null',
@@ -105,6 +106,8 @@ async function expectSwappedAndLoaded(page: Page, where: string) {
     expect(a.sizes, `${where}: image ${i} sizes`).toBe(a.wantSizes);
     if (!a.rendered) continue;
     shown++;
+    // A deck card behind the top one is met on top (its face is blank, the one gone by hidden).
+    await toTop(page, img);
     await img.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
     await expect
       .poll(() => img.evaluate((el) => (el as HTMLImageElement).complete && (el as HTMLImageElement).naturalWidth > 0), {

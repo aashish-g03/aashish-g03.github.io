@@ -1208,6 +1208,8 @@ html.js .chrome[data-route='contact'] > main > .col {
 .fv .fv-k{font-size:14px;fill:var(--muted)}.fv .fv-card{fill:#fff;stroke:var(--hair)}.fv .fv-bar{fill:color-mix(in srgb,var(--ink) 16%,#fff)}.fv .fv-bar.d{fill:color-mix(in srgb,var(--ink) 55%,#fff)}
 .fv .fv-hit{fill:color-mix(in srgb,#FF4F9A 18%,#fff)}.fv .fv-gap{fill:none;stroke:#FF4F9A;stroke-width:1.2;stroke-dasharray:4 3}.fv .fv-miss{font-size:14px;fill:var(--ink)}
 .fv .fv-ln{fill:none;stroke:var(--hair);stroke-width:1}.fv .fv-ln.x{stroke:#FF4F9A;stroke-dasharray:3 3}
+/* B7: Resume Forge's face, its scoring run: the input at 24, the result at 44 (13 / 24 px at a 220 px card face). */
+.fv-rf .fv-in{font-size:24px}.fv-rf .fv-ov{font-size:44px;font-weight:500}.fv-rf .fv-ov .fv-ok{font-weight:600}.fv-rf .fv-m{font-size:14px}
 .plist .face img {
   width: 100%;
   height: 100%;
@@ -1376,10 +1378,10 @@ html.js .chrome[data-route='contact'] > main > .col {
     font-size: 15px;
     line-height: 1.2;
   }
+  /* The stack line wraps (U114: "Next.js · Fastify · Postgres · Redis" was cut to "Postgr…" at 1440); it breaks only between
+     its names, never inside one. */
   html.js .board .pl-t small {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    text-wrap: balance;
   }
   html.js .board .pl-t span {
     font-size: 13px;
@@ -1542,6 +1544,19 @@ html.js .chrome[data-route='contact'] > main > .col {
     display: grid;
     align-content: center;
   }
+  /* U109: two rows of cards fit the sheet's height where they can (at 1190 × 800 the second row was cut at the sheet's
+     foot, spark and Resume Forge showing only their tops): in the takeover the list's padding and row gap tighten, and
+     each column is at most the width whose card, at the scanner's default ratio, leaves both rows inside the screen
+     under the bar (24 px insets, the 48 px bar, 24 px above the list, its 32 px padding and 20 px gap, ~24 px for the
+     tilt), never under 200 px; below that the sheet scrolls, as before. A constant ratio, not the board's measured
+     --card-ar, so the width never feeds back into the measure. Four across (a wider board) is one row and unaffected. */
+  @container cards (max-width: 927.98px) {
+    html.js .panel .take:is([data-open], [data-closing]) .board .plist {
+      grid-template-columns: repeat(2, minmax(0, clamp(200px, (100dvh - 48px - 48px - 24px - 32px - 20px - 24px) / 2 * 0.8, 252px)));
+      row-gap: 20px;
+      padding-block: 16px;
+    }
+  }
 }
 /* The detail screen as a layer (§7.13.4; the mockup's .detail, chat-detail.css): over the page on the ground, the screen
    inset ~3.5% and scrolling inside, contained; the page under it locked. With JS off a direct load's detail is in the
@@ -1572,7 +1587,8 @@ html.js .dlayer > .dsc {
   bottom: max(3.5vh, var(--cb, 100px));
   width: auto;
   margin: 0;
-  overflow: auto;
+  /* Down only: the deck's turned edges reach a few px past a phone's padding, and the screen never scrolls sideways. */
+  overflow: hidden auto;
   overscroll-behavior: contain;
 }
 html[data-detail] {
@@ -1725,7 +1741,9 @@ html[data-dlayer] .composer:not([data-hidden-by]) {
   aspect-ratio: 16/10;
   margin: 0;
   border-radius: 8px;
+  /* Clip, not a scroll box (U113): nothing of a slide ever draws outside its own box, and no focus can scroll inside it. */
   overflow: hidden;
+  overflow: clip;
   background: var(--sunken);
 }
 /* Deferred images (§3.2, Task 26b): before the head script's swap on load the image has no src, so it shows nothing
@@ -1942,8 +1960,8 @@ html:not(.js) img[data-defer-src] {
    the strip's height after it): 12.4% above the strip; the strip takes 47% (40% on a short screen), shrinking down to
    120 px so it always clears the copy band by 24 px (U25); the copy band is one row at the band's foot, 56 px up (U65),
    its title, summary and figures in their columns (§7.13.4: title from 3.7%, summary 58–79.4%, figures 79.6–96.6%),
-   bottoms aligned. The slides size from the strip's own box (a size container): two and a fifth of the third show
-   (owner recording 0f), or one slide its full height; the caption row's 46 px under each (U42, U67: two lines; U85: 2 × 19 + 8). */
+   bottoms aligned. The media sizes from its own box (a size container): the deck's one card (below), or a lone slide its
+   full height. */
 @media (min-width: 861px) {
   .dsc-first {
     display: flex;
@@ -1953,8 +1971,7 @@ html:not(.js) img[data-defer-src] {
     content: '';
     flex: 0 0 12.4%;
   }
-  /* The strip's box is the size container (strip A): the strip inside it is two whole slides wide (or the box, if
-     narrower), so nothing of a third shows; the deck and keys are placed on the same --sh. */
+  /* The media's box is the size container: a lone slide's strip and the deck (below) size from it. */
   .dsc-first > .dsc-sbox {
     position: relative;
     flex: 0 1 47%;
@@ -1962,37 +1979,55 @@ html:not(.js) img[data-defer-src] {
     margin: 0 3.7% 24px;
     container-type: size;
   }
-  .dsc-sbox > * {
-    --sh: min(100cqh - 46px, max(100cqw / 3.68, 198px));
-  }
   .dsc-sbox > .dsc-strip {
     position: relative;
     inset: auto;
-    width: min(100%, var(--sh) * 3.28);
+    width: 100%;
     height: 100%;
   }
-  .dsc-sbox > .dsc-strip:has(> .dsc-track.one) {
-    width: 100%;
-  }
-  /* The deck behind the second slide (its picture's box: the slide row is centred in the strip, the caption row 46 px). */
-  html.js .dsc-sbox > .dsc-deck {
-    left: calc(min(100%, var(--sh) * 3.28) - var(--sh) * 1.6);
-    top: calc((100% - var(--sh) - 46px) / 2);
-    width: calc(var(--sh) * 1.6);
+  /* The deck (owner, Dec 10; as on /experience/, §7.14): one whole card as tall as the box allows (--sh), never wider
+     than the box less the caption column (240 px) and the gap (64 px: the turned edges reach ~45 px right of the card, so
+     the caption keeps 16 px or more from them); beside it, at its foot, the top card's caption and under that the counter
+     and keys. */
+  html.js:not([data-written]) .dsc-sbox > .exp-strip {
+    --sh: min(100cqh, (100cqw - 304px) / 1.6);
     height: var(--sh);
-    aspect-ratio: auto;
+    grid-template-columns: calc(var(--sh) * 1.6) minmax(0, 240px);
+    grid-template-rows: 1fr auto;
+    column-gap: 64px;
   }
-  /* The counter and keys at the second slide's caption row's end (over it: no added height). */
-  html.js .dsc-sbox > .strip-keys {
-    position: absolute;
-    z-index: 3;
-    left: min(100%, var(--sh) * 3.28);
-    top: calc((100% - var(--sh) - 46px) / 2 + var(--sh) + 13px);
-    transform: translateX(-100%);
+  html.js:not([data-written]) .dsc-sbox > .exp-strip > .exp-media {
+    grid-column: 1;
+    grid-row: 1 / span 2;
   }
-  .dsc-sbox:has(.strip-keys) .dsi[data-keys] .dcap {
-    padding-right: 152px;
-    box-sizing: border-box;
+  html.js:not([data-written]) .dsc-sbox > .exp-strip > .exp-caps {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: end;
+    margin-top: 0;
+  }
+  html.js .dsc-sbox > .exp-strip > .strip-keys {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-start;
+    margin-top: 12px;
+  }
+  /* Without JS (or written) the slides sit in a row that scrolls, each with its own caption row under it (46 px). */
+  html:not(.js) .dsc-sbox > .exp-strip,
+  html[data-written] .dsc-sbox > .exp-strip {
+    height: 100%;
+  }
+  html:not(.js) .dsc-sbox > .exp-strip > .exp-media,
+  html[data-written] .dsc-sbox > .exp-strip > .exp-media {
+    display: flex;
+    gap: 16px;
+    height: 100%;
+    overflow-x: auto;
+  }
+  html:not(.js) .dsc-sbox > .exp-strip > .exp-media > .exp-slide,
+  html[data-written] .dsc-sbox > .exp-strip > .exp-media > .exp-slide {
+    flex: none;
+    width: calc((100cqh - 46px) * 1.6);
   }
   .dsc-copy {
     margin: auto 0 56px;
@@ -2014,10 +2049,6 @@ html:not(.js) img[data-defer-src] {
   }
   .dsc-copy > .dsc-figs {
     grid-column: 6;
-  }
-  /* Never under 198 px tall (316 px wide: a scene's text ≥ 11 px, §7.9) while the band has room: one slide shows then. */
-  .dsc-sbox .dsc-track {
-    gap: calc(var(--sh) * 0.08);
   }
   /* A lone slide (spark) takes the band's whole height, its caption beside it at its foot (U67: shown at 1024 too, where
      a row under it left the slide 91 px tall, under the owner's 120 px floor). */
@@ -2075,95 +2106,142 @@ html:not(.js) img[data-defer-src] {
 .dsc-more {
   display: none;
 }
-/* The strip's edge fades (§7.15): only toward off-screen content, at most 48 px, over the clipped part of a slide only
-   (--w), into the screen's ground: with whole slides at rest (strip A) only while it moves. Placed and shown by
-   detail-strip.ts. */
-.dsc-fade {
-  position: absolute;
-  z-index: 2;
-  pointer-events: none;
-  opacity: 0;
-}
-/* The fades ease over 150 ms (§7.15). */
-.dsc-fade {
-  transition: opacity 0.15s linear;
-}
-.dsc-fade[data-on] {
-  opacity: 1;
-}
-.dsc-fade.l {
-  width: var(--w, 0px);
-  background: linear-gradient(90deg, var(--surface), color-mix(in srgb, var(--surface) 0%, transparent));
-}
-.dsc-fade.r {
-  width: var(--w, 0px);
-  transform: translateX(-100%);
-  background: linear-gradient(270deg, var(--surface), color-mix(in srgb, var(--surface) 0%, transparent));
-}
-html:not(.js) .dsc-fade {
-  display: none;
-}
-/* Whole slides (strip A): it snaps to a slide, except while a mouse drags it or a key's move runs. The exceptions are in
-   this selector, not a later rule: `:has(> .dsc-track:not(.one))` outweighs `[data-moving]`, so a later "none" never won,
-   and below 1024 a key's move sprang back to slide 1 as its leaving card slid out (U94). */
-html.js .dsc-strip:not([data-grab], [data-moving]):has(> .dsc-track:not(.one)) {
-  scroll-snap-type: x mandatory;
-}
-html.js .dsc-strip .dsi {
-  position: relative;
-  scroll-snap-align: start;
-}
-.dsc-strip[data-grab] {
-  cursor: grabbing;
-  user-select: none;
-}
-html.js .dsc-strip[data-grab],
-html.js .dsc-strip[data-moving] {
-  scroll-snap-type: none;
-}
-/* The deck (strip A, as on /experience/, §7.14): one blank card edge per slide still to come, two at most. */
-.dsc-deck {
-  display: none;
-}
-html.js .dsc-sbox > .dsc-deck {
-  display: block;
-  position: absolute;
-  z-index: 0;
-  pointer-events: none;
-  /* Behind and below the slide, never above it: a card turned 1.3° (2.6°) about its centre lifts its top-left corner
-     over the slide's top edge (a ~90 × 2 px sliver at 1440; uiux Pass 18), so nothing of the deck paints above its box. */
-  clip-path: inset(0 -100px -100px -100px);
-}
-.dsc-deck > i {
-  position: absolute;
-  inset: 0;
-  border-radius: 8px;
-  background: #f3f5f8;
+/* ---- A real test run as text (Resume Forge, update 8 §2; U111d/U112): crewmate's terminal language (the recording's
+   #0d1116 ground, mono, the green check), real text sized by its own lines. Above bp-drawer it fills the strip's band
+   (its box a size container), its type scaled so all its lines fit the band's height and width (13 px at most, 10 px at
+   least), centred, nothing over its border. At bp-drawer and below it flows in the column, its lines wrapping. */
+.dtest {
+  margin: 0;
+  box-sizing: border-box;
+  border-radius: 12px;
+  background: #0d1116;
+  color: #d5dbe3;
+  padding: 1.2em 1.5em 1.3em;
+  font: 400 var(--tf, 13px) / 1.5 var(--font-mono);
+  letter-spacing: 0;
+  /* §7.9's 11 px floor: where the band is too narrow for the longest line at 11 px, lines wrap rather than run out; in a
+     band too low for it (desktop windows under ~700 px tall) the box scrolls rather than cut the run's last lines. */
+  overflow: auto;
+  overflow-wrap: anywhere;
   box-shadow:
-    inset 0 0 0 1px var(--hair),
-    0 8px 16px -12px rgba(16, 19, 23, 0.4);
-  transform: translate(14px, 5px) rotate(1.3deg);
+    0 1px 2px rgba(16, 19, 23, 0.06),
+    0 4px 14px rgba(16, 19, 23, 0.06);
 }
-.dsc-deck > i + i {
-  z-index: -1;
-  background: #ebeef2;
-  transform: translate(28px, 10px) rotate(2.6deg);
+.dtest-src {
+  margin: 0 0 0.9em;
+  color: #8b95a3;
 }
-/* Every slide already in view (controller ruling, batch D): nothing to page, so no counter, keys or deck, as for a
-   one-slide item (detail-strip.ts sets data-all). */
-html.js .dsc-sbox[data-all] > .strip-keys,
-html.js .dsc-sbox[data-all] > .dsc-deck {
-  display: none;
+.dtest-code {
+  margin: 0;
+  font: inherit;
+  white-space: pre-wrap;
+  tab-size: 2;
 }
-.dsc-sbox[data-left='1'] .dsc-deck > i + i,
-.dsc-sbox[data-left='0'] .dsc-deck > i {
-  display: none;
+.dtest-code code {
+  font-size: inherit;
 }
-html.js .dsc-sbox > .dsc-strip {
-  z-index: 1;
+.dtest-code .cm {
+  color: #7f8a99;
 }
-html[data-written] .dsc-deck {
-  display: none !important;
+.dtest-out {
+  margin-top: 1em;
+  padding-top: 0.9em;
+  border-top: 1px solid #2a313b;
+  display: grid;
+  gap: 0.3em;
+}
+.dtest-out p {
+  margin: 0;
+}
+.dtest-vals {
+  color: #fff;
+}
+.dtest-vals b {
+  font-weight: 600;
+  color: #7ee2a8;
+}
+.dtest-vals i {
+  font-style: normal;
+  color: #8b95a3;
+}
+.dtest-printed {
+  color: #8b95a3;
+}
+.dtest-pass {
+  color: #7ee2a8;
+}
+.dtest-pass .n {
+  display: block;
+  color: #8b95a3;
+}
+@media (min-width: 861px) {
+  .dsc-sbox:has(> .dtest) {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  /* Its height in lines (the source, 12 code lines, the rule, 3 result lines and the paddings: under 23 at 1.5) and the
+     longest line's width (70 characters at ~0.6 em, with the insets under 46 em) both fit the band. */
+  /* The test takes the band's whole height above the copy band (its copy band is one short row). */
+  .dsc-first > .dsc-sbox:has(> .dtest) {
+    flex: 1 1 auto;
+  }
+  .dsc-sbox > .dtest {
+    --tf: max(11px, min(13px, 100cqh / 23 / 1.5, 100cqw / 46));
+    max-width: 100%;
+    max-height: 100%;
+  }
+  /* A wide, low band (every desktop screen under ~900 px tall): the run's output beside the source, not under it, so the
+     box is the source's height (under 16 lines) and the type stays at 11–13 px; the widths, 70 + 58 characters and the
+     insets, under 82 em. */
+  @container (min-aspect-ratio: 5 / 2) {
+    .dsc-sbox > .dtest {
+      --tf: max(11px, min(13px, 100cqh / 16 / 1.5, 100cqw / 82));
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      column-gap: 2em;
+    }
+    .dtest-src {
+      grid-column: 1 / -1;
+    }
+    .dtest-out {
+      margin: 0;
+      padding: 0 0 0 2em;
+      border-top: 0;
+      border-left: 1px solid #2a313b;
+      align-content: end;
+    }
+  }
+}
+@media (max-width: 860px) {
+  .dtest {
+    --tf: 12px;
+    padding: 14px 14px 16px;
+  }
+  /* The column is too narrow for the longest line: lines wrap (the printed JSON anywhere). */
+  .dtest {
+    overflow-wrap: anywhere;
+  }
+  .dtest-code {
+    white-space: pre-wrap;
+  }
+}
+/* Tier B's title (U112): the h1 at 47–64 px, not tier A's poster size (81 px at 1440 × 900); its longest word still fits. */
+.dsc.tb .dsc-t,
+.dsc.tb .dsc-copy .dsc-t {
+  font-size: min(clamp(47px, 6.4vh, 64px), calc(50.3cqi / (var(--lw, 1) * 0.66)));
+}
+@media (min-width: 861px) and (max-width: 1199px) {
+  .dsc.tb .dsc-t,
+  .dsc.tb .dsc-copy .dsc-t {
+    font-size: min(clamp(47px, 6.4vh, 64px), calc(44.3cqi / (var(--lw, 1) * 0.66)));
+  }
+}
+@media (max-width: 860px) {
+  .dsc.tb .dsc-t,
+  .dsc.tb .dsc-copy .dsc-t {
+    font-size: min(clamp(40px, 12vw, 64px), calc(90cqi / (var(--lw, 1) * 0.66)));
+  }
 }
 /* "scroll for more ↓" (§7.15): in the layer's screen, while it has more below (data-more, detail-strip.ts): sticky at
    its bottom edge, a 48 px fade into the ground, solid from its middle so the cue's line never prints over content (U65);
@@ -2198,8 +2276,7 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
   color: var(--muted);
 }
 @media (prefers-reduced-motion: reduce) {
-  html.js .dlayer > .dsc .dsc-more,
-  .dsc-fade {
+  html.js .dlayer > .dsc .dsc-more {
     transition: none;
   }
 }
@@ -2314,12 +2391,9 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
     right: 3%;
     top: 8px;
   }
-  /* At bp-drawer and below the strip stays the desktop's horizontal strip (U38, §7.13.4 amended): one whole 16:10
-     slide the column wide (strip A), the deck's edges at 8 / 16 px over the card's padding and the counter and keys in a
-     row under it; never a scroll box inside the page (a vertical swipe over it scrolls the screen). */
+  /* At bp-drawer and below a lone slide is the column wide; the deck (below) is too, its caption row under it. */
   .dsc-strip {
     height: auto;
-    overflow: auto hidden;
   }
   .dsc-sbox {
     position: relative;
@@ -2327,22 +2401,6 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
   .dsc-sbox > .dsc-strip {
     position: relative;
     inset: auto;
-  }
-  html.js .dsc-sbox > .dsc-deck {
-    left: 0;
-    top: 0;
-    width: 100%;
-    aspect-ratio: 16 / 10;
-  }
-  .dsc-deck > i {
-    transform: translate(8px, 4px) rotate(1.3deg);
-  }
-  .dsc-deck > i + i {
-    transform: translate(16px, 8px) rotate(2.6deg);
-  }
-  html.js .dsc-sbox > .strip-keys {
-    justify-content: flex-end;
-    margin-top: 8px;
   }
   /* Slides top-aligned, so a shorter caption never moves its slide: the track is the tallest slide-and-caption tall, and
      the strip keeps that height as the slides change. */
@@ -2372,16 +2430,6 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
     height: auto;
     min-height: 100%;
     align-content: start;
-  }
-  /* At least 316 px: a scene's text stays ≥ 11 px (§7.9); at 360 and below the column wins (batch D: a 316 px slide in a
-     248 px column clipped, and a key's step, the column, left a fragment). */
-  .dsi {
-    width: max(100%, 316px);
-  }
-  @media (max-width: 360px) {
-    .dsi {
-      width: 100%;
-    }
   }
   .dsc-track.one .dsi {
     width: 100%;
@@ -2485,7 +2533,8 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
   width: auto;
   height: 100%;
 }
-.pv .minis .scene text {
+/* Spark's scene is the real run's numbers, all text since U111b: at 40 px it keeps them as texture, not an empty card. */
+.pv .minis .scn:not([data-scene='spark']) .scene text {
   display: none;
 }
 .pv .minis .drw {
@@ -2495,6 +2544,14 @@ html.js .dlayer > .dsc[data-more] .dsc-more {
 .pv .minis .drw svg {
   width: 100%;
   height: 100%;
+}
+/* B7: Resume Forge's face (400 × 250) fills its 40 px still at full height, its left part showing ("must: …", "→ overall 70"). */
+.pv .minis .drw:has(> .fv-rf) {
+  padding: 0;
+  background: #0d1116;
+}
+.pv .minis .drw > .fv-rf {
+  width: auto;
 }
 /* The worklog card's ink tile (mockup .thumb.txt): three mono lines, at the 12 px metadata floor (U73 j; "voice · evals"
    fits its 112 px tile at 8 px insets). */
@@ -2573,6 +2630,67 @@ html.js:is(.beats, [data-engine='on']):not([data-written='all']) [data-u='panel'
   gap: 4px;
   min-width: 0;
 }
+/* U109: a footer panel (the board, the work log) at rest is one slim row across its slot, seated under the section's last
+   lead panel (which draws no action row of its own): the card's own strings, the board's stills at 40 px, an arrow at
+   its end. The engine reads the card's box as it is (offsetLeft/Width/Height), so the open grows from this row. */
+html.js:is(.beats, [data-engine='on']):not([data-written='all']) [data-u='panel'].foot {
+  --cl: 0px;
+  --cw: 100%;
+  --ch: 64px;
+  margin-top: 12px;
+}
+/* The board's 132 px card had its centre ~34 px higher over Experience's rule: below its row the footer keeps that room,
+   so a steady reader's band meets the row (and opens the board) before Experience's beat starts and holds it closed. */
+html.js:is(.beats, [data-engine='on']):not([data-written='all']) [data-u='panel'].foot.p-board {
+  margin-bottom: 40px;
+}
+.foot .pv {
+  gap: 14px;
+  padding-block: 10px;
+}
+.foot .pv-txt {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+.foot .pv .k::after {
+  content: ' ·';
+}
+.foot .pv .minis {
+  gap: 4px;
+}
+.foot .pv .minis > span {
+  width: 40px;
+  height: 40px;
+  border-radius: 4px;
+  transform: none;
+}
+.foot .pv .go {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  fill: none;
+}
+@media (max-width: 860px) {
+  html.js:is(.beats, [data-engine='on']):not([data-written='all']) [data-u='panel'].foot {
+    --ch: 72px;
+  }
+  html.js:is(.beats, [data-engine='on']):not([data-written='all']) [data-u='panel'].p-worklog {
+    --ch: 88px;
+  }
+}
+/* At 360 and below the board's row keeps two of its four stills, so its two lines fit the row (320: three lines, cut). */
+@media (max-width: 380px) {
+  .foot .pv .minis > span:nth-child(n + 3) {
+    display: none;
+  }
+}
 .pv .k {
   font: 400 12px/1.4 var(--font-mono);
   color: var(--muted);
@@ -2648,6 +2766,29 @@ html.js:is(.beats, [data-engine='on']):not([data-written='all']) [data-u='panel'
    right), so its corner is 16 − 7.5 (ev-radii). The takeover's Close sits 8 px in: it keeps 8. */
 .panel .bar .open {
   border-radius: 8.5px;
+}
+/* B2 (owner): a footed lead panel's (spark's, Forge's) action row sits in its bar, before Full view, so only the footer
+   row sits under its frame; at bp-drawer and below the bar has no room and the row sits under the frame as on every
+   other panel. Never in the takeover's bar (the sheet is its own screen). */
+.panel .bar .acts.in {
+  margin: 0 0 0 auto;
+  flex-wrap: nowrap;
+}
+.panel .bar .acts.in + .open {
+  margin-left: 0;
+}
+.panel .take:is([data-open], [data-closing]) .bar .acts.in {
+  display: none;
+}
+@media (min-width: 861px) {
+  .panel > .acts.out {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .panel .bar .acts.in {
+    display: none;
+  }
 }
 /* ---- The takeover (§7.8; mockup #take :291–:296 and :611–:612): the panel's own body, full screen in place. At rest
    its two wrappers lay out nothing. Up (`data-open`, then `data-closing` through the close's liquid edge), the wrapper is
@@ -2731,8 +2872,38 @@ html[data-lock] {
 .panel .body > .pbul,
 .panel .body > .pprose,
 .panel .body > .links-row,
-.panel .body > .pjt {
+.panel .body > .pjt,
+.panel .body > .pcol,
+.panel .body > .pfacts {
   grid-column: 1 / -1;
+}
+/* U110: Forge's Full view: the plate with the Experience strip under it (one column), and /experience/'s "What was
+   mine", stack line and links under the bullets, as that article prints them (its labels: mono 13 --muted). */
+.pcol {
+  display: grid;
+  gap: 24px;
+  align-content: start;
+  min-width: 0;
+}
+.pcol .exp-strip {
+  margin-top: 0;
+}
+.pfacts {
+  display: grid;
+  gap: 24px;
+}
+.pfacts h4 {
+  margin: 0 0 12px;
+  font: 400 13px/1.4 var(--font-mono);
+  color: var(--muted);
+}
+.pfacts p {
+  margin: 0;
+}
+/* The strip and the facts are the Full view's (U110): the panel open in the band keeps the plate, lede, bullets and link
+   (update 8 §1). A page without JS, or written, shows the whole body. */
+html.js:not([data-written]) .panel .take:not([data-open], [data-closing]) :is(.pstrip, .pfacts) {
+  display: none;
 }
 /* Crewmate and spark (mockup .pj .body, chat-mockup.html:239, :669): from bp-list up the text column at 5fr and the
    media at 6fr beside it, top-aligned, its caption under it; that column keeps the spark scene's text at 11–16 px
@@ -2790,11 +2961,24 @@ html[data-lock] {
     grid-row: 5;
     align-self: start;
   }
+  /* U111a: the replay takes the flow diagram's place, under the terminal's caption, as one figure. */
+  .panel.p-crewmate .body > .shot.sc {
+    display: grid;
+    grid-column: 2;
+    grid-row: 5;
+    align-self: start;
+    margin-top: 16px;
+  }
+  .panel.p-crewmate .body > .shot.sc > :is(.im, figcaption) {
+    grid-column: auto;
+    grid-row: auto;
+    margin-top: 0;
+  }
 }
-/* uiux U86: the demo crop is a screenshot at 2x; at its column's width its text rendered far above the page's own 17 px
-   body. From bp-list up it is 360 px wide (its rows' text ~14 px em: the source's 24.7 px em at 360 / 636; the result
-   line ~16 px), or the column's width where that is less (1024: 314, rows ~12 px), centred on the crop's own ground.
-   Phones keep the column's width (rows 12.6 px at 390, 11.4 at 360: the owner's exception, batch F F7 option b). */
+/* uiux U86: the demo's result is a screenshot at 3x; at its column's width its text rendered far above the page's own 17 px
+   body. From bp-list up it is 360 px wide (U108: the uncut capture of the result reflowed at a 392 px viewport, 354 px
+   wide, so its rows render ~16 px), or the column's width where that is less (1024: 314, rows ~14 px), centred on the
+   capture's own ground. Phones keep the column's width (rows ~14.6 px at 390, ~13 px at 360). */
 @media (min-width: 600px) {
   .panel.p-handoff .body > .shot .im {
     background: #161b21;
@@ -2827,15 +3011,22 @@ html[data-lock] {
     width: auto;
     max-width: 100%;
   }
+  /* Forge: the plate and its strip in the left column, the lede, bullets, link and facts in the right; the last row takes
+     any height the left column adds, so the right column's blocks keep their own spacing. */
   .panel.p-forge .body {
     grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto 1fr;
   }
   .panel.p-forge .body > * {
     grid-column: 2;
   }
-  .panel.p-forge .body > .shot {
+  .panel.p-forge .body > :is(.shot, .pcol) {
     grid-column: 1;
-    grid-row: 1 / span 3;
+    grid-row: 1 / span 4;
+  }
+  /* U120: the deck's back edges (up to ~45 px right of its top card) keep 16 px or more from the text column. */
+  .panel.p-forge .pcol > .pstrip {
+    padding-right: 16px;
   }
 }
 .pk {
@@ -3329,6 +3520,7 @@ html[data-lock] {
 .scene g.on .sc-pill{fill:var(--ink);stroke:var(--ink)}.scene g.on text{fill:var(--surface)}
 .scene .dim{opacity:.45}
 .scene .sc-dot{fill:var(--accent)}
+.scene .sc-acc{fill:var(--accent)}.scene .sc-hi{fill:var(--ink);font-weight:600}.scene .sc-x{fill:var(--err)}.scene .sc-end{fill:var(--ink)}
 .scene .sc-bub{fill:var(--bubble)}
 .scene .sc-wd{fill:color-mix(in srgb,var(--ink) 28%,var(--bubble))}
 .scene .sc-rec{fill:color-mix(in srgb,var(--ink) 22%,var(--surface))}.scene .sc-rec.cur{fill:color-mix(in srgb,var(--ink) 62%,var(--surface))}
@@ -3689,13 +3881,14 @@ html:not(.js) .exp-x {
   font: 400 13px/1.4 var(--font-mono);
   color: var(--muted);
 }
-/* At most 740 px: the site's own stills draw at most 630 px wide and must fill 85% of their slot (Task 44d's r01 rule);
+/* At most 680 px (was 740: at 1920 the 630 px drawing left a wide empty margin in the card): the site's own stills and
+   scenes draw at most 630 px wide, and in an Experience card at 92% of it (below), so they fill at least 90% of the card;
    --media-w is the reading frame's media cap (§7.14). */
 .exp-media {
   display: grid;
   gap: 16px;
   width: var(--media-w, auto);
-  max-width: min(100%, 740px);
+  max-width: min(100%, 680px);
   margin-top: 24px;
 }
 .exp-slide .dsl {
@@ -3754,14 +3947,17 @@ html:not(.js) .exp-x {
 .exp-cap a:hover {
   color: var(--ink);
 }
-/* With JS, several slides make one strip (strip A, owner, research 2 A; it replaces U53's peek): one whole slide at a time
-   and nothing of the next, sideways by touch, trackpad, the arrow keys, the strip's own keys or a mouse drag (the reading
-   frame's); a vertical wheel falls through to the frame (§7.14). The strip box (.exp-strip) carries the media's width;
-   the scroller inside it is exactly one slide wide, so its overflow clips every other slide. */
+/* With JS, several slides make a deck (owner, Dec 10; it replaces strip A's sideways scroller): every slide a card in one
+   stack, the top one always whole; behind it the next one or two as offset blank edges, 14 / 28 px right and 5 / 10 px
+   down at 1° / 2°, turned about their bottom-right corner (so an edge never drops further than its offset). Nothing
+   scrolls sideways. The keys, the arrow keys, a mouse drag or a touch swipe take the top card off (lib/strip/deck.ts);
+   only horizontal gestures are claimed (pan-y), so a vertical swipe over it scrolls the page. Each card's place is its
+   data-d (0 on top, 1–3 behind, -1 gone by). Under the deck one row: the top card's caption, then the counter and keys.
+   The strip box (.exp-strip) carries the media's width; each card is that width. */
 .exp-strip {
   position: relative;
   width: var(--media-w, auto);
-  max-width: min(100%, 740px);
+  max-width: min(100%, 680px);
   margin-top: 24px;
 }
 .exp-strip > .exp-media {
@@ -3769,101 +3965,189 @@ html:not(.js) .exp-x {
   max-width: none;
   margin-top: 0;
 }
-html.js .exp-media[tabindex] {
+html.js:not([data-written]) .exp-strip {
+  --deck-ms: 320ms;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 16px;
+  align-items: start;
+}
+html.js:not([data-written]) .exp-strip > .exp-media {
+  grid-column: 1 / -1;
   position: relative;
-  z-index: 1;
-  grid-auto-flow: column;
-  grid-auto-columns: 100%;
-  gap: 24px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
+  display: grid;
+  /* Nothing of the cards behind shows above the top card's top edge (uiux Pass 18): their turn lifts a corner there. */
+  clip-path: inset(0 -100vw -100vw -100vw);
+  gap: 0;
+  touch-action: pan-y;
   cursor: grab;
   user-select: none;
   -webkit-user-select: none;
   outline: none;
 }
-html.js .exp-media[tabindex]::-webkit-scrollbar {
-  display: none;
-}
-/* The ring on the strip itself (outside its box, so its own overflow never clips it), not on the slide inside. */
-html.js .exp-media[tabindex]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-  border-radius: 12px;
-}
-html.js .exp-media[data-grab] {
-  scroll-snap-type: none;
-  cursor: grabbing;
-}
-html.js .exp-media[data-moving] {
-  scroll-snap-type: none;
-}
-html.js .exp-media[tabindex] > .exp-slide {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  scroll-snap-align: start;
-}
-/* Each caption ends on the strip's last line (a slide with a two-line caption sets the row's height); above bp-drawer its
-   right end is kept for the counter and the keys. */
-html.js .exp-media[tabindex] .exp-cap {
-  margin-top: auto;
-  padding: 8px 140px 0 0;
-}
-/* The deck: behind the slide, one blank card edge per slide still to come, two at most (the strip's data-left), offset
-   14 / 28 px right at 1.3° / 2.6°, nothing drawn on them. As tall as the picture (16:10 of the slide), never the caption. */
-.exp-deck {
-  display: none;
-}
-html.js .exp-strip > .exp-deck {
-  display: block;
+/* The ring on the deck itself, just inside the top card's edge (the deck clips everything above that edge), drawn over
+   the cards (an outline would paint under them). Out of the grid's flow (absolute), so it adds no row. */
+html.js:not([data-written]) .exp-strip > .exp-media::after {
+  content: '';
   position: absolute;
-  z-index: 0;
-  left: 0;
-  top: 0;
-  width: 100%;
-  aspect-ratio: 16 / 10;
+  z-index: 5;
+  inset: 0;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  opacity: 0;
   pointer-events: none;
 }
-.exp-deck > i {
+html.js:not([data-written]) .exp-strip > .exp-media:focus-visible::after {
+  opacity: 1;
+}
+html.js:not([data-written]) .exp-strip > .exp-media[data-grab] {
+  cursor: grabbing;
+}
+html.js:not([data-written]) .exp-strip > .exp-media > .exp-slide {
+  grid-area: 1 / 1;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  transform-origin: 100% 100%;
+  transition:
+    transform var(--deck-ms) var(--ease2),
+    opacity var(--deck-ms) var(--ease2),
+    visibility 0s;
+}
+/* A blank face over every card behind the top one (today's deck of edges); it fades as the card comes to the top. */
+html.js:not([data-written]) .exp-strip > .exp-media > .exp-slide::after {
+  content: '';
   position: absolute;
+  z-index: 3;
   inset: 0;
   border-radius: 12px;
   background: #f3f5f8;
+  box-shadow: inset 0 0 0 1px var(--hair);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--deck-ms) var(--ease2);
+}
+html.js:not([data-written]) .exp-media > .exp-slide[data-d='0'] {
+  z-index: 4;
+}
+/* Every deck card has the site's card edge, a 1 px hairline ring (owner, Dec 10: the top card's paper matched the panel and
+   its top and left edges vanished); the top card also lifts on a soft shadow, so it reads as the front card on all four
+   sides. The cards behind keep their blank face (darker, lower contrast). */
+html.js:not([data-written]) .exp-strip > .exp-media > .exp-slide .dsl {
+  box-shadow: 0 0 0 1px var(--hair);
+}
+html.js:not([data-written]) .exp-strip > .exp-media > .exp-slide[data-d='0'] .dsl {
   box-shadow:
-    inset 0 0 0 1px var(--hair),
-    0 8px 16px -12px rgba(16, 19, 23, 0.4);
-  transform: translate(14px, 5px) rotate(1.3deg);
+    0 0 0 1px var(--hair),
+    0 6px 18px -8px rgba(16, 19, 23, 0.12);
 }
-.exp-deck > i + i {
-  z-index: -1;
+/* A card behind the top one paints only its blank face: its own picture is hidden (so a later, larger image there is
+   never the page's LCP, and nothing of it shows through), once the face has covered it going back; while a drag unveils
+   the next card it shows. */
+html.js:not([data-written]) .exp-media > .exp-slide[data-d]:not([data-d='0']) > :not(.exp-cap, .dcap) {
+  visibility: hidden;
+  transition: visibility 0s var(--deck-ms);
+}
+html.js:not([data-written]) .exp-media[data-grab] > .exp-slide:is([data-d='1'], [data-d='-1']) > * {
+  visibility: visible;
+  transition: none;
+}
+/* A drag back blanks the top card as the one gone by comes over it (deck.ts --q). */
+html.js:not([data-written]) .exp-media > .exp-slide[data-d='0']::after {
+  opacity: var(--q, 0);
+}
+html.js:not([data-written]) .exp-media > .exp-slide[data-d='1'] {
+  z-index: 2;
+  transform: translate(14px, 5px) rotate(1deg);
+}
+/* A drag forward unblanks the next card as the top one leaves (deck.ts --p). */
+html.js:not([data-written]) .exp-media > .exp-slide[data-d='1']::after {
+  opacity: calc(1 - var(--p, 0));
+}
+html.js:not([data-written]) .exp-media > .exp-slide:is([data-d='2'], [data-d='3']) {
+  z-index: 1;
+  transform: translate(28px, 10px) rotate(2deg);
+}
+html.js:not([data-written]) .exp-media > .exp-slide:is([data-d='2'], [data-d='3'])::after {
+  opacity: 1;
   background: #ebeef2;
-  transform: translate(28px, 10px) rotate(2.6deg);
 }
-.exp-strip[data-left='1'] .exp-deck > i + i,
-.exp-strip[data-left='0'] .exp-deck > i {
+/* Gone by: out 24 px to the left, UNDER the new top card, and faded within 120 ms (U115: it double-exposed on top for
+   ~300 ms); behind the last edge: hidden. While a drag brings it back it comes over the top card (z 5). */
+html.js:not([data-written]) .exp-media > .exp-slide[data-d='-1'] {
+  z-index: 3;
+  transform: translateX(-24px);
+}
+html.js:not([data-written]) .exp-media[data-grab] > .exp-slide[data-d='-1'] {
+  z-index: 5;
+}
+html.js:not([data-written]) .exp-media > .exp-slide:is([data-d='-1'], [data-d='3']) {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform var(--deck-ms) var(--ease2),
+    opacity 120ms linear,
+    visibility 0s var(--deck-ms);
+}
+/* A drag holds the cards where the pointer puts them; a newly selected item's deck lands at its first card at once. */
+html.js:not([data-written]) .exp-media:is([data-grab], [data-instant]) > .exp-slide,
+html.js:not([data-written]) .exp-media:is([data-grab], [data-instant]) > .exp-slide::after {
+  transition: none;
+}
+/* Reduced motion: an instant swap (U115; the global reduced-motion rule turns every transition off). */
+/* With JS the deck's captions are its one caption row (.exp-caps), never inside a card (a project slide's is .dcap). A
+   written page keeps each slide's own caption. */
+html.js:not([data-written]) .exp-strip > .exp-media :is(.exp-cap, .dcap) {
   display: none;
 }
-/* The slide on top is opaque over the deck (the scenes' paper is otherwise the frame's ground). */
-html.js .exp-strip .exp-slide .dsl {
+/* A project's deck (Detail.tsx) carries its own sizes: none of the Experience media cap or its top margin. */
+.dsc-sbox > .exp-strip {
+  width: auto;
+  max-width: none;
+  margin-top: 0;
+}
+/* Every caption in one cell, so the row is the tallest caption's height at every width (it never jumps as the cards
+   change); the deck marks the top card's (data-on), the rest are hidden (out of the tab order and the tree). It clears
+   the deck's lowest edge (10 px under the top card) and its shadow by 8 px or more; it wraps, never truncates. */
+.exp-caps {
+  display: grid;
+  grid-column: 1;
+  margin-top: 24px;
+  min-width: 0;
+}
+.exp-caps > .exp-cap {
+  grid-area: 1 / 1;
+  margin: 0;
+  visibility: hidden;
+  overflow-wrap: anywhere;
+}
+.exp-caps > .exp-cap[data-on] {
+  visibility: visible;
+}
+html[data-written] .exp-caps {
+  display: none;
+}
+/* The slide on top is opaque over the cards behind it (the scenes' paper is otherwise the frame's ground). */
+html.js:not([data-written]) .exp-strip .exp-slide .dsl:not(.gif, .dark) {
   background: var(--surface);
+}
+html.js:not([data-written]) .exp-strip .exp-slide .dsl {
   box-shadow: 0 10px 20px -14px rgba(16, 19, 23, 0.5);
 }
-/* The counter and the keys, at the caption row's right end above bp-drawer (over its last line: no added height), in a
-   row of their own under it at bp-drawer and below. The keys in the bezel style; 35% at an end. */
+/* The counter and the keys at the caption row's right end, in their own column (a caption wraps before it reaches them),
+   centred on the caption's first line. The keys in the bezel style; 35% at an end. */
 .strip-keys {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 html.js .exp-strip > .strip-keys {
-  position: absolute;
-  z-index: 2;
-  right: 0;
-  bottom: -4.5px;
+  grid-column: 2;
+  justify-content: flex-end;
+  margin-top: 19px;
 }
 .strip-count {
   margin-right: 4px;
@@ -3911,48 +4195,24 @@ html.js .exp-strip > .strip-keys {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-html[data-written] .exp-deck,
 html[data-written] .strip-keys {
   display: none !important;
 }
 /* Where two slides show above bp-drawer (the project detail), the count for the width (StripKeys renders both). */
-.strip-count .sc-narrow {
-  display: none;
-}
 @media (max-width: 860px) {
-  .strip-count .sc-wide {
-    display: none;
+  /* The edges at 8 / 16 px right and 4 / 8 px down, over the article's padding; each card is the column's width. */
+  html.js:not([data-written]) .exp-media > .exp-slide[data-d='1'] {
+    transform: translate(8px, 4px) rotate(1deg);
   }
-  .strip-count .sc-narrow {
-    display: inline;
+  html.js:not([data-written]) .exp-media > .exp-slide:is([data-d='2'], [data-d='3']) {
+    transform: translate(16px, 8px) rotate(2deg);
   }
-}
-@media (max-width: 860px) {
-  /* At least 316 px: a scene's text stays ≥ 11 px (§7.9); at 390 the column is 318 px. The deck's edges at 8 / 16 px,
-     over the article's padding. */
-  html.js .exp-media[tabindex] {
-    grid-auto-columns: max(100%, 316px);
-    gap: 12px;
-  }
-  /* At 360 and below the slide is its column (batch D): the 316 px floor clipped there, and the strip's step (reading.ts:
-     the column and its gap) no longer matched a slide. */
-  @media (max-width: 360px) {
-    html.js .exp-media[tabindex] {
-      grid-auto-columns: 100%;
-    }
-  }
-  html.js .exp-media[tabindex] .exp-cap {
-    padding-right: 0;
-  }
-  .exp-deck > i {
-    transform: translate(8px, 4px) rotate(1.3deg);
-  }
-  .exp-deck > i + i {
-    transform: translate(16px, 8px) rotate(2.6deg);
+  /* The caption 20 px under the top card (its lowest edge drops 8 px: 12 px clear), the 44 px keys centred on its first
+     line (20 + 9.5 px). */
+  html.js .exp-strip > .exp-caps {
+    margin-top: 20px;
   }
   html.js .exp-strip > .strip-keys {
-    position: static;
-    justify-content: flex-end;
     margin-top: 8px;
   }
   .strip-key {
@@ -3960,9 +4220,65 @@ html[data-written] .strip-keys {
     height: 44px;
   }
 }
-/* The scenes in a strip sit at the slide's start. */
-html.js .exp-media[tabindex] .scn {
-  place-items: center start;
+/* At bp-drawer and below (no height budget there): a top card with no caption (a scene with none, per the caption rule)
+   leaves no blank caption row: the row then reserves nothing and the counter and keys come up under the deck's edges (a
+   small jump between that card and a captioned one, never two lines of blank space). */
+@media (max-width: 860px) {
+  html.js .exp-strip > .exp-caps:has(> .exp-cap[data-on]:empty) {
+    margin-top: 16px;
+  }
+  html.js .exp-strip > .exp-caps:has(> .exp-cap[data-on]:empty) > .exp-cap {
+    display: none;
+  }
+}
+/* U118: on a phone the caption has the row to itself (balanced lines), the counter and keys under it at its right end. */
+@media (max-width: 600px) {
+  html.js:not([data-written]) .exp-strip {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  html.js .exp-strip > .exp-caps {
+    grid-column: 1;
+  }
+  html.js .exp-strip > .strip-keys {
+    grid-column: 1;
+    margin-top: 8px;
+  }
+}
+.exp-caps > .exp-cap {
+  text-wrap: pretty;
+}
+/* U117: a one-slide item's media is a card like a deck's top card (hairline edge, soft lift) and has the deck's room
+   under it (its caption 24 px down and the keys row's 47 px in all), so the media cap gives it the deck's size. */
+html.js:not([data-written]) .exp-art > .exp-media > .exp-slide .dsl {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px var(--hair),
+    0 6px 18px -8px rgba(16, 19, 23, 0.12);
+}
+html.js:not([data-written]) .exp-art > .exp-media > .exp-slide > .exp-cap {
+  margin-top: 24px;
+  min-height: 23px;
+}
+html.js:not([data-written]) .exp-art > .exp-media > .exp-slide:not(:has(> .exp-cap)) {
+  padding-bottom: 47px;
+}
+@media (max-width: 860px) {
+  html.js:not([data-written]) .exp-art > .exp-media > .exp-slide > .exp-cap {
+    margin-top: 20px;
+  }
+}
+/* In an Experience card (a deck's or a one-slide item's) 640 px or wider, the wide composition fills 92% of the card, up
+   to its 630 px (was 88%): with the 680 px card cap it fills 90% or more of the card there (≤ 1.125×, text ≤ 16 px; from
+   640 px its labels are 11.5 units, so they stay ≤ 13 px). Narrower cards keep 88%. */
+@container (min-width: 640px) {
+  .exp-art > .exp-media .scn .o-w,
+  .exp-strip .scn .o-w {
+    width: min(92%, 630px);
+  }
+}
+/* The scenes in a deck sit centred in the card: equal space left and right, as above and below (owner, Dec 10). */
+html.js .exp-strip > .exp-media .scn {
+  place-items: center;
 }
 .exp-sum {
   margin: 20px 0 0;
@@ -4059,6 +4375,32 @@ html.js .exp-media[tabindex] .scn {
     text-align: left;
   }
 }
+/* "What I worked on" (owner's pick, Dec 10): a fact never takes more than half the row; on a phone it goes under its
+   piece of work, as the narrow table's does. */
+.wiw-list td:last-child {
+  width: 45%;
+}
+@media (max-width: 600px) {
+  .wiw-list,
+  .wiw-list tbody,
+  .wiw-list tr {
+    display: block;
+  }
+  .wiw-list td {
+    display: block;
+    width: auto;
+    padding-right: 0;
+  }
+  .wiw-list td:first-child {
+    padding-bottom: 2px;
+  }
+  .wiw-list td:last-child {
+    width: auto;
+    border-top: 0;
+    padding-top: 0;
+    text-align: left;
+  }
+}
 .dp-arts {
   list-style: none;
   margin: 0;
@@ -4107,6 +4449,16 @@ html.js:not([data-engine]):not([data-written]) .exp-frame:not(:has(> .exp-art:ta
   html.js .exp-main > [data-lead-slot]:empty {
     margin-bottom: 0;
   }
+  /* U116: on a wide screen (≥ 1600 px) the heading, lead slot and grid keep to 1300 px, centred under the composer, so
+     the frame is no wider than the media and its text can use (at 1920 the 740 px deck left over half the frame empty).
+     The frame's height and so the media cap are unchanged; nothing changes at 1440 or below. */
+  @media (min-width: 1600px) {
+    html.js .exp-main > .exp-head,
+    html.js .exp-main > [data-lead-slot],
+    html.js .exp-main > .exp-grid {
+      width: min(var(--slot), 1300px);
+    }
+  }
   /* One line per row: the longest title ("Streaming knowledge-base answers", 244 px at 15 px) fits the 264 px column with a
      6 px right pad; an ellipsis only if a font ever sets it wider. The selected row keeps the rest weight (the bar and ink
      mark it): at 500 that title needed 249 px and wrapped, moving every row under it (U93 reversed, uiux Pass 17). */
@@ -4147,11 +4499,14 @@ html.js:not([data-engine]):not([data-written]) .exp-frame:not(:has(> .exp-art:ta
     box-shadow: none;
   }
   /* The media cap's first-paint estimate (the engine then sets the exact --media-w, or auto): its height is the viewport
-     less the 517 px the page keeps around it at 1440 (heading, frame top, title rows, summary line, cue, BAR). Without
+     less the 538 px the page keeps around it at 1440 (heading, frame top, title rows, the deck's caption and keys row
+     (owner, Dec 10), summary line, cue, BAR). Without
      it the media painted full width and narrowed when the engine came, moving the summary (CLS .011 at 1440). */
   html.js:not([data-written]) .exp-frame .exp-media,
   html.js:not([data-written]) .exp-frame .exp-strip {
-    width: var(--media-w, max(360px, calc((100vh - 517px) * 1.6)));
+    --media-est: max(360px, calc((100vh - 538px) * 1.6));
+    /* reading.ts's still gap: an estimate between 520 and 609 px is 520 px. */
+    width: var(--media-w, min(var(--media-est), max(min(var(--media-est), 520px), calc((var(--media-est) - 608px) * 10000))));
   }
   html.js:not([data-written]) .exp-frame .exp-strip > .exp-media {
     width: auto;

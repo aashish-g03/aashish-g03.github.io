@@ -1,4 +1,8 @@
-import type { PanelBlock } from '@/content/types';
+import { experience } from '@/content/experience';
+import type { ExpId, PanelBlock } from '@/content/types';
+import { ExpStrip } from '../experience/ExpStrip';
+import { WorkedOn } from '../experience/WorkedOn';
+import { StripBinder } from './StripBinder';
 import { Gif } from '../media/Gif';
 import { Img } from '../media/Img';
 import { Board } from '../projects/Board';
@@ -9,6 +13,11 @@ import { DRAWINGS } from '../ui/drawings';
 
 // One stable `{ __html }` per drawing, so a re-render never replaces the SVG (as in Drawing.tsx).
 const DRAWING_HTML = Object.fromEntries(Object.entries(DRAWINGS).map(([k, v]) => [k, { __html: v }])) as Record<string, { __html: string }>;
+
+/** A Home Full view strip slide's width: the column's (vw − 32 px on a phone, about half the sheet above bp-drawer). */
+const STRIP_SIZES = '(max-width: 860px) calc(100vw - 32px), 640px';
+
+const expItem = (id: ExpId) => experience.find((x) => x.id === id)!;
 
 /** One renderer per PanelBlock kind (§7.8; mockup ART bodies). Figures and tiles carry data-tile for R18. */
 export function Block({ b }: { b: PanelBlock }) {
@@ -160,6 +169,46 @@ export function Block({ b }: { b: PanelBlock }) {
       );
     case 'board':
       return <Board where="home" />;
+    case 'expStrip': {
+      // U110: an Experience item's own strip (its slides from `from`), with strip A's caption row, counter and keys.
+      const x = expItem(b.exp);
+      return (
+        <StripBinder>
+          <ExpStrip title={x.title} slides={x.slides.slice(b.from)} sizes={STRIP_SIZES} />
+        </StripBinder>
+      );
+    }
+    case 'expFacts': {
+      // U110: the item's "What I worked on" (the owner's mock, Dec 10), stack line and the named links, as /experience/ prints them.
+      const x = expItem(b.exp);
+      const links = b.links.map((t) => x.links.find((l) => l.text === t)).filter((l) => l !== undefined);
+      return (
+        <div className="pfacts">
+          <WorkedOn x={x} h="h4" />
+          {x.stack ? (
+            <section>
+              <h4>Stack</h4>
+              <p className="exp-stack">{x.stack}</p>
+            </section>
+          ) : null}
+          {links.length ? (
+            <section>
+              <h4>Links</h4>
+              <ul className="dp-arts">
+                {links.map((l) => (
+                  <li key={l.href}>
+                    <a href={l.href} target="_blank" rel="noopener">
+                      {l.text} ↗
+                    </a>
+                    <span>{l.kind}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+        </div>
+      );
+    }
     case 'links':
       return (
         <div className="links-row">

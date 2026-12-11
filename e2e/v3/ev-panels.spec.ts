@@ -175,13 +175,14 @@ for (const how of ['mouse', 'keyboard'] as const)
   });
 
 test.describe('open and close in the band', () => {
-  test('at rest every panel is its card; the worklog card is compact, with its ink tile @d1440 @t390', async ({ page }) => {
+  test('at rest every panel is its card; the worklog closes to its footer row (U109) @d1440 @t390', async ({ page }) => {
     await page.goto('/#awards');
     await engineOn(page);
     const wl = panel(page, 'worklog');
     await expect(wl).toHaveAttribute('data-p', 'card');
-    expect(await wl.locator('.frame').evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(touch() ? 116 : 132);
-    await expect(wl.locator('.thumb.txt > span')).toHaveText(['streaming', 'voice · evals', 'matching']);
+    expect(await wl.locator('.frame').evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(touch() ? 88 : 64);
+    await expect(wl.locator('.pv .k')).toHaveText('Leena AI · work log');
+    await expect(wl.locator('.pv .s')).toHaveText('5 more pieces: streaming, voice, evals, matching, backend');
     await expect(wl.locator('.pv [data-tile]')).toHaveCount(0);
   });
 
@@ -223,12 +224,16 @@ test.describe('open and close in the band', () => {
     const ctrls = forge.locator('.full :is(a[href], button)');
     expect(await ctrls.count()).toBeGreaterThan(0);
     await expect.poll(() => ctrls.evaluateAll((els) => els.filter((e) => e.getAttribute('tabindex') !== '-1').length)).toBe(0);
-    // Tab from the card skips the closed body to the action row.
+    // Tab from the card skips the closed body (Forge draws no action row of its own, U109: its section's row follows the
+    // work log's footer) to the footer.
     await forge.locator('.pv').evaluate((el) => (el as HTMLElement).focus({ preventScroll: true }));
     await page.keyboard.press('Tab');
-    await expect(forge.locator('[data-act=copy]')).toBeFocused();
+    await expect(panel(page, 'worklog').locator('.pv')).toBeFocused();
     // A focus inside the closed body opens the panel at once, and keeps the focus.
-    const r = await forge.locator('.full a[href]').first().evaluate((a) => {
+    // The first link that can take focus (a strip's caption links wait hidden: the slide's own without JS, the caption
+    // row's for the slides out of view).
+    const r = await forge.locator('.full a[href]').evaluateAll((all) => {
+      const a = all.find((e) => getComputedStyle(e).visibility === 'visible' && e.getClientRects().length)!;
       (a as HTMLElement).focus();
       return { p: a.closest('[data-u=panel]')!.getAttribute('data-p'), focused: document.activeElement === a };
     });

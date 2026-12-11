@@ -316,17 +316,67 @@ async function visitorScroll(page: Page, dy: number) {
   await settled(page);
 }
 
+type Frame = { y: number; own: number; q: number; board: string | null };
+
+/**
+ * The visitor's own scroll from now on: the page's scroll less the page's own (`scrollTo`, a compensation or a glide),
+ * so a panel above that closes, which lowers `scrollY` by its height in the same write and moves nothing on screen,
+ * isn't counted (U109: at 1440 the board, opened ahead of the routed turn's landing, closes 730 px on the first wheel
+ * step). Every frame is kept, with the turn's question top and the board's state.
+ */
+async function watchVisitor(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { __own: number; __frames: Frame[] };
+    const q = document.querySelector('[data-ask-slot] [data-q]')!;
+    const board = document.querySelector('[data-u=panel][data-art=board]');
+    w.__own = 0;
+    const own = window.scrollTo.bind(window) as (x: number, y: number) => void;
+    window.scrollTo = ((x: number, y: number) => {
+      const y0 = scrollY;
+      own(x, y);
+      w.__own += scrollY - y0;
+    }) as typeof window.scrollTo;
+    const frame = () => ({ y: scrollY, own: w.__own, q: q.getBoundingClientRect().top, board: board?.getAttribute('data-p') ?? null });
+    w.__frames = [frame()];
+    const tick = () => {
+      w.__frames.push(frame());
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const frames = () => page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames);
+  const f0 = (await frames())[0];
+  return {
+    moved: async () => {
+      const f = (await frames()).at(-1)!;
+      return f.y - f0.y - (f.own - f0.own);
+    },
+    /** The frame the board closes in moves the content under it by the visitor's scroll alone (compensated, R7). */
+    boardCloseStill: async () => {
+      const fs = await frames();
+      const i = fs.findIndex((f, k) => k > 0 && fs[k - 1].board === 'open' && f.board === 'card');
+      if (fs[0].board !== 'open') return;
+      expect(i, 'the board, open above the turn, closes under the scroll').toBeGreaterThan(0);
+      const [a, b] = [fs[i - 1], fs[i]];
+      const visitor = b.y - a.y - (b.own - a.own);
+      expect(Math.abs(b.q - a.q + visitor), 'the turn under the board moves by the visitor scroll only').toBeLessThanOrEqual(4);
+    },
+  };
+}
+
 test('a routed FORM outside the Contact zone closes after more than 1 H of visitor scroll, keeping typed values @d1440 @t390', async ({
   page,
 }) => {
   const q = await routedForm(page, ' hello');
   const H = page.viewportSize()!.height;
-  const y0 = await page.evaluate(() => scrollY);
+  const visitor = await watchVisitor(page);
   await visitorScroll(page, Math.round(0.85 * H));
-  expect((await page.evaluate(() => scrollY)) - y0).toBeLessThan(H);
+  expect(await visitor.moved()).toBeGreaterThan(0.75 * H);
+  expect(await visitor.moved()).toBeLessThan(H);
   await expectState(page, 'form');
   await visitorScroll(page, Math.round(0.35 * H));
-  expect((await page.evaluate(() => scrollY)) - y0).toBeGreaterThan(H);
+  expect(await visitor.moved()).toBeGreaterThan(H);
+  await visitor.boardCloseStill();
   await expect.poll(async () => page.getByTestId('composer').getAttribute('data-state')).toMatch(/^(bar|plate)$/);
   await expect(page.getByTestId('form-message'), 'the typed text is kept').toHaveValue(`${q} hello`);
 });

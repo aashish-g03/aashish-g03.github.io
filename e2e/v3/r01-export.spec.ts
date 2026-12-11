@@ -6,7 +6,7 @@ import { home, panels } from '@/content/conversation';
 import { experience } from '@/content/experience';
 import { OWN_SCENE_IDS } from '@/content/ids';
 import { plain } from '@/content/text';
-import { handoffScene, projects } from '@/content/work';
+import { crewRunScene, handoffScene, projects, sparkRunScene } from '@/content/work';
 import { posts } from '@/content/writing';
 import * as routerIndex from '@/content/router-index';
 import { site } from '@/content/site';
@@ -266,14 +266,18 @@ test("/experience/: the site's own stills set their text at 11–16 px @d1440 @d
   for (const x of experience.filter((e) => e.slides.some((s) => s.kind === 'scene' && (OWN_SCENE_IDS as readonly string[]).includes(s.scene)))) {
     await page.goto(`/experience/#${x.id}`);
     const own = page.locator(`article#${x.id} .scn[data-own]`);
-    await expect(own.first()).toBeVisible();
+    // Laid out (a deck's card behind the top one keeps its size, its drawing hidden under the blank face).
+    await expect(own.first()).toBeAttached();
+    await expect.poll(() => own.first().evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(0);
     const sizes = await own.evaluateAll((els) =>
       els.flatMap((el) => {
         // Both compositions are in the HTML; the slot's container query shows one (the other is display: none).
         const svg = [...el.querySelectorAll('svg')].find((s) => s.getBoundingClientRect().width > 0)!;
-        const k = svg.getBoundingClientRect().width / svg.viewBox.baseVal.width;
-        const fill = el.getBoundingClientRect().width;
-        return [...svg.querySelectorAll('text')].map((t) => ({ t: t.textContent, px: parseFloat(getComputedStyle(t).fontSize) * k, fill: svg.getBoundingClientRect().width / fill }));
+        // Layout widths, not boxes: a deck's cards behind the top one are turned (a wider box, the same drawing).
+        const sw = parseFloat(getComputedStyle(svg).width);
+        const k = sw / svg.viewBox.baseVal.width;
+        const fill = (el as HTMLElement).offsetWidth;
+        return [...svg.querySelectorAll('text')].map((t) => ({ t: t.textContent, px: parseFloat(getComputedStyle(t).fontSize) * k, fill: sw / fill }));
       }),
     );
     expect(sizes.length, x.id).toBeGreaterThan(0);
@@ -338,7 +342,7 @@ async function everySlot(page: import('@playwright/test').Page) {
 // CP44c B-I1 (the diagram rules, §8.1, "never invent content"): every word a mockup scene renders is the copy's, verbatim
 // (case aside), from src/content; a percentage is one of the handoff data's. Read from the export, every page a scene is on.
 test('every word in a mockup scene is the copy\'s @d1440', async ({ page }) => {
-  const corpus = [JSON.stringify({ projects, handoffScene, experience, answers, home, panels, posts, routerIndex })].join(' ').toLowerCase();
+  const corpus = [JSON.stringify({ projects, handoffScene, crewRunScene, sparkRunScene, experience, answers, home, panels, posts, routerIndex })].join(' ').toLowerCase();
   const pcts = handoffScene.bars.map((b) => `${b.pct}%`);
   const seen = new Set<string>();
   for (const r of ['/', '/projects/handoff-graph/', '/projects/spark-lakehouse-etl/', '/experience/']) {

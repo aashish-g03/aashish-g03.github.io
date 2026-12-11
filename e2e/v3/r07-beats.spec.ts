@@ -466,6 +466,17 @@ test.describe('R7: beats', () => {
     await engineOn(page);
     const awards = page.locator('[data-sec=awards]');
     await expect.poll(() => awards.getAttribute('data-beat')).toBe('idle');
+    // U109: with the work log's 64 px footer the landing can open it in the band, leaving Awards' rule ~430 px higher than
+    // the old 132 px card did; the reader first steps back up to where the old landing left it (rule at ~1,230 px).
+    const rule0 = await awards.evaluate((s) => s.querySelector('[data-rule]')!.getBoundingClientRect().top);
+    if (rule0 < 1200) {
+      await pointAtPage(page);
+      for (let left = 1230 - rule0; left > 0; left -= 120) {
+        await page.mouse.wheel(0, -Math.min(120, left));
+        await page.waitForTimeout(80);
+      }
+      await page.waitForTimeout(1000);
+    }
     // Quick (about 1,500 px/s for ~250 ms) arms the snap; then a stop longer than IDLE (600 ms).
     await steady(page, 1500, async () => false, { timeoutMs: 250 });
     await page.waitForTimeout(1200);

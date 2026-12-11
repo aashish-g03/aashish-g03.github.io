@@ -16,7 +16,7 @@
   {"q": "how do you test prompts", "group": "evals", "key": "evals"},
   {"q": "eval kaise karte ho agents ka", "group": "evals", "key": "human", "deflect": true, "miss": "fail-closed: Hinglish after a Leena item's name is not an allowed shape"},
   {"q": "tell me about your evals work", "group": "evals", "key": "evals"},
-  {"q": "evls?", "group": "evals", "key": "human", "miss": "typo of the item's name; no answer"},
+  {"q": "evls?", "group": "evals", "key": "human", "deflect": true, "miss": "typo of the item's name; no answer (a word the site never uses: the closed-world rule, Dec 10)"},
   {"q": "how do you catch agent regressions", "group": "evals", "key": "evals"},
   {"q": "What is your tech stack?", "group": "stack", "key": "projects", "first": "stack"},
   {"q": "Do you know Python?", "group": "stack", "key": "handoff-graph", "first": "python"},

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { engineOn, PAUSE_IDS, steady } from './lib';
-import { MEDIA_AT, media, still } from './media';
+import { MEDIA_AT, media, still, toTop } from './media';
 import { hp } from './pixels';
 
 /**
@@ -123,6 +123,8 @@ test.describe('R8: reduced motion', () => {
     for (const id of PAUSE_IDS) {
       await page.goto(MEDIA_AT[id]);
       await engineOn(page);
+      // A deck's card is met on top (a card behind is inert, its drawing hidden under the blank face).
+      await toTop(page, page.locator(`.scn[data-testid=scene-${id}], [data-gif-id=${id}]`).first());
       const host = media(page, id);
       await host.scrollIntoViewIfNeeded();
       // The finished frame is the server's: the host's markup as exported, and its pixels hold.

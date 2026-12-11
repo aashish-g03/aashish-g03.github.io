@@ -24,6 +24,9 @@ export const digiRows: Row[] = [
   { label: 'scheduling', value: ['Ads scheduled by priority, with no gaps between them'] },
 ];
 
+/** Resume-to-role matching's "How it works" bullets (also its "What I worked on" rows in the owner's mock). */
+const MATCHING_WORK = ['Resumes and roles as embeddings', 'ElasticSearch with an HNSW index for the nearest-neighbour search', "Checked against recruiters' own picks"];
+
 export const experience: ExperienceItem[] = [
   {
     id: 'forge',
@@ -32,7 +35,7 @@ export const experience: ExperienceItem[] = [
     area: 'Agent infrastructure',
     aliases: ['mcp'],
     roleLine: 'Leena AI · Gurugram · SDE II, Jul 2026 → now',
-    body: ["I built the agent-to-agent layer and the MCP tools and connections behind Forge, Leena's platform for shipping AI agents."],
+    body: ["I worked on the agent-to-agent layer and built the MCP tools and connections behind Forge, Leena's platform for shipping AI agents."],
     stack: 'A2A · MCP · scoped auth',
     // repetition.md: no stack pill on a Leena item; its "Stack" section prints the same string.
     pills: [{ text: 'Built at Leena AI', filled: true }, { text: 'Agent infrastructure' }],
@@ -57,11 +60,11 @@ export const experience: ExperienceItem[] = [
       },
     ],
     // repetition.md: no figs; they were role dates (the role line says SDE II; Home's rows carry the history).
-    mine: [
-      { what: 'Agent-to-agent (A2A) layer', who: 'me' },
-      { what: 'MCP tools and connections', who: 'me' },
-      { what: 'Scoped access for outside agents', who: 'me' },
-      { what: 'Forge, the platform', who: 'Leena AI' },
+    // "What I worked on" (owner's pick, Dec 10): each row's fact the Forge plate's own label for it (own-svg.ts).
+    worked: [
+      { what: 'Agent-to-agent (A2A) layer', fact: 'A2A 1.0 spec' },
+      { what: 'MCP tools and connections', fact: 'three tools' },
+      { what: 'Scoped access for outside agents', fact: 'per end user' },
     ],
     context: [
       {
@@ -176,7 +179,8 @@ export const experience: ExperienceItem[] = [
     stack: 'tool calls · guardrails · LLM-as-judge',
     pills: [{ text: 'Built at Leena AI', filled: true }, { text: 'Evals' }],
     slides: [
-      { kind: 'scene', scene: 'evals', illustrative: true, cap: 'Fixed cases scored pass or fail' },
+      // U111c: the case types are Leena's product (the context paragraph). The drawing says so (U119: once; no caption).
+      { kind: 'scene', scene: 'evals', illustrative: true },
       {
         kind: 'scene',
         scene: 'evals-runs',
@@ -215,20 +219,14 @@ export const experience: ExperienceItem[] = [
       { value: '85%', label: "agreement with recruiters' own picks, on a labelled set from the last 30 days of history" },
       { value: '~½', label: 'the time screening by hand, as recruiters reported it' },
     ],
+    // "What I worked on" (owner's pick, Dec 10), from "How it works"'s own bullets; the 85% figure on the row it checks.
+    worked: MATCHING_WORK.map((what, i) => (i === 2 ? { what, fig: 0 } : { what })),
+    workedFrom: 'How it works',
     links: [],
     deep: [
       {
         title: 'How it works',
-        body: [
-          {
-            kind: 'bullets',
-            items: [
-              ['Resumes and roles as embeddings'],
-              ['ElasticSearch with an HNSW index for the nearest-neighbour search'],
-              ["Checked against recruiters' own picks"],
-            ],
-          },
-        ],
+        body: [{ kind: 'bullets', items: MATCHING_WORK.map((w) => [w]) }],
       },
       {
         title: "What's public",
@@ -253,7 +251,8 @@ export const experience: ExperienceItem[] = [
     ],
     stack: 'RabbitMQ · Redis · Lambda · Grafana',
     pills: [{ text: 'Built at Leena AI', filled: true }, { text: 'Backend' }],
-    slides: [],
+    // U111c: the shape the body describes, beside its three figures.
+    slides: [{ kind: 'scene', scene: 'backend', illustrative: true }],
     figs: [
       { value: '~40%', label: 'faster, on the key employee-sync endpoints' },
       { value: '~¼', label: 'less job-server memory, on queue workers' },

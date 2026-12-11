@@ -1,6 +1,6 @@
 import { site } from '@/content/site';
 import { boardCopy, projectBySlug, projects } from '@/content/work';
-import type { Media, ProjectSlug, RichText } from '@/content/types';
+import type { Media, ProjectSlug, ProjectTest, RichText } from '@/content/types';
 import { Deep } from './Deep';
 import { FACE_SVG } from './faces';
 import { useRef, type CSSProperties } from 'react';
@@ -29,12 +29,12 @@ export function Detail({ slug, open, live = false, still = false, h1 = false }: 
   const firstImage = p.slides.findIndex((m) => m.kind !== 'scene');
   // No empty media area, ever (owner, 2026-11-29): an item with no slides shows its own card face, the vector drawing,
   // as its one slide (Resume Forge). Never invented content: only a face the board already shows.
-  const face = p.slides.length ? undefined : FACE_SVG[slug];
+  const face = p.slides.length || p.test ? undefined : FACE_SVG[slug];
   return (
     <MediaProvider value={media}>
     <section
       ref={root}
-      className={`dsc${p.slides.length || face ? '' : ' nomedia'}`}
+      className={`dsc${p.slides.length || face || p.test ? '' : ' nomedia'}${p.tier === 'B' ? ' tb' : ''}`}
       data-testid="detail"
       data-slug={slug}
       data-open={open ? '' : undefined}
@@ -47,17 +47,16 @@ export function Detail({ slug, open, live = false, still = false, h1 = false }: 
             <path d="M4 4l8 8M12 4l-8 8" />
           </svg>
         </a>
-        {p.slides.length ? (
-          // Strip A (owner, research 2 A; §7.13.4): two whole slides above bp-drawer (one at and below it) and nothing of
-          // the rest, which wait as blank card edges behind the last one shown (two at most, `data-left`); the counter and
-          // keys at the caption row's end; the edge fades only while it moves. Its behaviour is the board's
-          // (detail-strip.ts); without JS the deck and keys don't show. A lone slide shows none of it.
-          <div className="dsc-sbox" data-left={Math.min(2, Math.max(0, p.slides.length - 2))} suppressHydrationWarning>
-            <div className="dsc-strip" tabIndex={0} role="group" aria-label={`${p.title}: media`}>
-              <div className={p.slides.length === 1 ? 'dsc-track one' : 'dsc-track'}>
+        {p.slides.length > 1 ? (
+          // The deck (owner, Dec 10; as on /experience/, §7.14): every slide a card in one stack, the top one whole, the next
+          // one or two behind it as offset edges; beside it (under it at bp-drawer and below) one caption row and the counter
+          // and keys. lib/strip/deck.ts drives it (bound by detail-strip.ts); without JS the slides sit in a row, each with
+          // its own caption. Each card's `data-d` is its place (0 on top), rendered at slide 1.
+          <div className="dsc-sbox" suppressHydrationWarning>
+            <div className="exp-strip" suppressHydrationWarning>
+              <div className="exp-media" tabIndex={0} role="group" aria-label={`${p.title}: media`} suppressHydrationWarning>
                 {p.slides.map((m, k) => (
-                  // data-keys: the caption under the counter and keys (the second slide at rest; detail-strip.ts moves it).
-                  <div className="dsi" key={`${slug}-${k}`} data-keys={k === 1 ? '' : undefined} suppressHydrationWarning>
+                  <div className="exp-slide" data-d={Math.min(k, 3)} key={`${slug}-${k}`} suppressHydrationWarning>
                     {/* Every slide waits for load, except the first with an image above bp-drawer, where it is the detail's
                         LCP image (§3.2). A first GIF still is a plain image (in a <picture> the source would override the
                         GIF swap's src, 44b) loaded at once at every width: since U51 a phone's direct load lands on the
@@ -73,18 +72,34 @@ export function Detail({ slug, open, live = false, still = false, h1 = false }: 
                   </div>
                 ))}
               </div>
+              <div className="exp-caps js-only" data-testid="strip-caps" suppressHydrationWarning>
+                {p.slides.map((m, k) => (
+                  <DeckCap key={k} m={m} on={k === 0} />
+                ))}
+              </div>
+              <StripKeys n={p.slides.length} />
             </div>
-            {p.slides.length > 1 ? (
-              <>
-                <span className="dsc-deck" aria-hidden="true">
-                  <i />
-                  <i />
-                </span>
-                <span className="dsc-fade l" aria-hidden="true" />
-                <span className="dsc-fade r" aria-hidden="true" />
-                <StripKeys n={p.slides.length} shown={2} />
-              </>
-            ) : null}
+          </div>
+        ) : p.slides.length ? (
+          // A lone slide (U43: spark): centred in the band at its full height, in a paper frame, its caption beside it.
+          <div className="dsc-sbox">
+            <div className="dsc-strip" tabIndex={0} role="group" aria-label={`${p.title}: media`}>
+              <div className="dsc-track one">
+                <div className="dsi">
+                  <DetailSlide
+                    m={p.slides[0]}
+                    load={live ? 'lazy' : firstImage === 0 && p.slides[0].kind === 'gif' ? 'eager' : 'deferred'}
+                    now={!live && firstImage === 0 && p.slides[0].kind !== 'gif' ? WIDE : undefined}
+                    sizes={STRIP_SIZES}
+                  />
+                  <SlideCap m={p.slides[0]} />
+                </div>
+              </div>
+            </div>
+          </div>
+        ) : p.test ? (
+          <div className="dsc-sbox">
+            <TestRun t={p.test} title={p.title} />
           </div>
         ) : face ? (
           <div className="dsc-sbox">
@@ -160,6 +175,48 @@ export function Detail({ slug, open, live = false, still = false, h1 = false }: 
 }
 
 /**
+ * A real test run as text (Resume Forge, update 8 §2): the test's source lines, the values the code printed for that input,
+ * and the runner's pass line, in the terminal language of crewmate's recording. Real text (a screen reader reads it as
+ * code), sized by its lines, never a picture or a skeleton.
+ */
+function TestRun({ t, title }: { t: ProjectTest; title: string }) {
+  return (
+    // tabIndex: in a low band the box scrolls, so a keyboard can reach and scroll it (axe scrollable-region-focusable).
+    <figure className="dtest" tabIndex={0} aria-label={`${title}: the scoring test and its run`}>
+      <figcaption className="dtest-src">{t.source}</figcaption>
+      <pre className="dtest-code">
+        <code>
+          {t.code.map((l, k) => {
+            const c = l.indexOf('//');
+            return (
+              <span key={k} className="ln">
+                {c < 0 ? l : l.slice(0, c)}
+                {c < 0 ? null : <span className="cm">{l.slice(c)}</span>}
+                {'\n'}
+              </span>
+            );
+          })}
+        </code>
+      </pre>
+      <div className="dtest-out">
+        <p className="dtest-vals" title={t.printed}>
+          {t.values.map((v, k) => (
+            <span key={v.label}>
+              {k ? <i aria-hidden="true"> · </i> : null}
+              {v.label} <b>{v.value}</b>
+            </span>
+          ))}
+        </p>
+        <p className="dtest-printed">{t.printed}</p>
+        <p className="dtest-pass">
+          <span>{t.pass[0]}</span> <span className="n">{t.pass[1]}</span>
+        </p>
+      </div>
+    </figure>
+  );
+}
+
+/**
  * A slide's caption row (U42; two lines at most, U67, the whole text in its title), from strings already in src/content only: its own caption (the one Home's panel
  * shows for the same media), else its alt text verbatim, shown and hidden from the screen reader (the image already says
  * it). A scene with no caption shows an empty row, so the strip's slides stay level.
@@ -179,6 +236,19 @@ function SlideCap({ m }: { m: Media }) {
   return (
     <p className="dcap" aria-hidden="true" title={alt || undefined}>
       {alt}
+    </p>
+  );
+}
+
+/**
+ * The deck's caption row entry for a slide (with JS; the deck shows the top card's): the same words as its SlideCap, in
+ * full (it wraps, never clamps). An alt text stands hidden from the screen reader (the image already says it).
+ */
+function DeckCap({ m, on }: { m: Media; on: boolean }) {
+  const t = m.caption ? plain(m.caption) : m.kind === 'scene' ? '' : m.alt;
+  return (
+    <p className="exp-cap" data-on={on ? '' : undefined} aria-hidden={m.caption ? undefined : true} suppressHydrationWarning>
+      {t}
     </p>
   );
 }

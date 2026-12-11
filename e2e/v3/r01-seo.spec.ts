@@ -8,12 +8,14 @@ import { site } from '@/content/site';
 const PAGES = ['/', '/projects/', '/projects/handoff-graph/', '/projects/crewmate/', '/projects/spark-lakehouse-etl/', '/projects/resume-forge/', '/experience/', '/contact/'];
 
 /**
- * SEO T12: the pages with their own share image (public/og/, from scripts/make-og-pages.mjs); the rest share og.jpg, the
- * spark-lakehouse-etl and resume-forge pages too until their new visuals land (owner, Dec 9).
+ * SEO T12: the pages with their own share image (public/og/, from scripts/make-og-pages.mjs); the rest share og.jpg
+ * (spark-lakehouse-etl and resume-forge have their own since update 8).
  */
 const OWN_OG: Record<string, string> = {
   '/projects/handoff-graph/': '/og/handoff-graph.jpg',
   '/projects/crewmate/': '/og/crewmate.jpg',
+  '/projects/spark-lakehouse-etl/': '/og/spark-lakehouse-etl.jpg',
+  '/projects/resume-forge/': '/og/resume-forge.jpg',
   '/experience/': '/og/experience.jpg',
 };
 

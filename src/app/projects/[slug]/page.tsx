@@ -16,7 +16,7 @@ export function generateStaticParams() {
  * The projects with their own share image (SEO T12, public/og/). spark-lakehouse-etl and resume-forge share og.jpg until
  * their new visuals land (owner, Dec 9): then add them here and to scripts/make-og-pages.mjs, and re-run `npm run og:pages`.
  */
-const OWN_OG: readonly ProjectSlug[] = ['handoff-graph', 'crewmate'];
+const OWN_OG: readonly ProjectSlug[] = ['handoff-graph', 'crewmate', 'spark-lakehouse-etl', 'resume-forge'];
 
 const find = (slug: string) => projects.find((p) => p.slug === (slug as ProjectSlug));
 

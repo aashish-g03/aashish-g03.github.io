@@ -485,17 +485,17 @@ export function copyIn(layer: HTMLElement, t0: number): Animation[] {
 /**
  * "Read another" (§7.13.1 "Swap inside the screen"; the mockup's swapLayer): the copy clears and the media fades
  * (`swapOut`, 320 ms), the board puts the new item in, and it enters (`swapIn`): the media cross-fades in, the copy
- * enters as on a read. The media is the strip with its deck and its counter and keys row (strip A): they go and come
- * together, so no blank deck or counter row ever stands alone (rstrip I-2).
+ * enters as on a read. The media is the deck with its caption row and its counter and keys (or a lone slide's strip):
+ * they go and come together, so no blank deck or counter row ever stands alone (rstrip I-2).
  */
-const MEDIA = '.dsc-strip, .dsc-deck, .strip-keys';
+const MEDIA = '.dsc-strip, .dsc-sbox > .exp-strip';
 export const SWAP_OUT = 320;
 export function swapOut(layer: HTMLElement): void {
   layer
     .querySelectorAll('.dsc-t .l')
     .forEach((l, j) => l.animate([{ top: '0em', opacity: 1 }, { top: '-0.3em', opacity: 0 }], { duration: 240, delay: j * 6, easing: QIN, fill: 'forwards' }));
   layer
-    .querySelectorAll(`.dsc-side, .dsc-figs, .dsc-deep, .dsc-fade, ${MEDIA}`)
+    .querySelectorAll(`.dsc-side, .dsc-figs, .dsc-deep, ${MEDIA}`)
     .forEach((el) => el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 240, easing: QIN, fill: 'forwards' }));
 }
 export function swapIn(layer: HTMLElement): void {

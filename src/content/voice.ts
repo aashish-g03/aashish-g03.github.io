@@ -46,6 +46,10 @@ export const VOICE_FIELDS: string[] = [
  */
 export const VOICE_EXEMPT: { text: string; cite: string }[] = [
   {
+    text: 'Three MCP tools, send_message, request_details and cancel, on A2A 1.0.',
+    cite: 'update 8 copy §1, owner wording (Dec 9): lists exactly three tools; the item counter reads "Three MCP tools" as a fourth',
+  },
+  {
     text: 'Agents in production: orchestration, tool access over MCP and A2A, and the evals that keep them honest.',
     cite: '§7.1 proof line, "exactly" (owner)',
   },

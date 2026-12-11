@@ -48,6 +48,8 @@ function blockFirst(b: PanelBlock): string | null {
     case 'drawing':
       return b.label;
     case 'board':
+    case 'expStrip': // the Full view's only (U110), out of the tree while the panel shows in the band
+    case 'expFacts':
       return null;
   }
 }
@@ -93,9 +95,10 @@ async function expMissing(page: Page, ids: readonly (typeof EXP_IDS)[number][]) 
       ...(x.context ?? []).map((c) => firstWords(run(c.body))),
       ...(x.figs ?? []).map((f) => firstWords(f.label)),
       ...(x.pills ?? []).map((p) => p.text),
-      ...(x.mine ?? []).map((m) => m.what),
+      ...(x.worked ?? []).map((m) => m.what),
       ...x.links.map((l) => l.text),
-      ...x.deep.flatMap((d) => [
+      // The section the "What I worked on" mock list was built from shows only in its sentence variant.
+      ...x.deep.filter((d) => d.title !== x.workedFrom).flatMap((d) => [
         d.title,
         ...d.body
           .map((b) => (b.kind === 'er' ? b.text : blockFirst(b)))

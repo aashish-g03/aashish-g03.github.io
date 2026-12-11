@@ -313,6 +313,15 @@ test.describe('wow pacing', () => {
     // The Awards rule just past the plate's top edge (p > 0), its bubble still wholly behind the composer (its top under the
     // band's bottom, A − 8: S3 waits only then, since 2026-12-03; the bubble sits ~25 px under the rule).
     await approach(page, 'awards', -10);
+    // U109: the work log's footer may open on the way (its 64 px row sits in the band where the 132 px card did not); its
+    // open moves the rule up past the staged point, so the reader steps back to it once the open has settled.
+    const over = await page.evaluate(
+      () => document.querySelector('[data-testid=plate-anchor]')!.getBoundingClientRect().top - 10 - document.querySelector('[data-sec=awards] [data-rule]')!.getBoundingClientRect().top,
+    );
+    if (over > 4) {
+      await page.mouse.wheel(0, -Math.round(over));
+      await page.waitForTimeout(700);
+    }
     const geo = () =>
       page.evaluate(() => {
         const A = document.querySelector('[data-testid=plate-anchor]')!.getBoundingClientRect().top;

@@ -23,6 +23,24 @@ export function removeEngAttr(el: Element, name: string): void {
   forget(el, 'data-eng-attrs', name);
 }
 
+/**
+ * A control out of the Tab order (`tabindex="-1"`), and back in. A control with its own tabindex (React's: a strip's
+ * scroller, `tabIndex={0}`) keeps it in `data-tab0` while out and gets it back in (U110: without it, a Full view's strip
+ * lost its tabindex, and with it its focus stop and the strip layout CSS keys on it); restoreReadableState puts it back too.
+ */
+export function tabOut(el: Element): void {
+  if (el.hasAttribute('tabindex') && !list(el, 'data-eng-attrs').includes('tabindex')) el.setAttribute('data-tab0', el.getAttribute('tabindex')!);
+  setEngAttr(el, 'tabindex', '-1');
+}
+
+export function tabIn(el: Element): void {
+  removeEngAttr(el, 'tabindex');
+  const t0 = el.getAttribute('data-tab0');
+  if (t0 === null) return;
+  el.setAttribute('tabindex', t0);
+  el.removeAttribute('data-tab0');
+}
+
 /** `null` removes the property. `prop` is kebab-case or a custom property (setProperty ignores camelCase). */
 export function setEngStyle(el: HTMLElement | SVGElement, prop: string, value: string | null): void {
   if (!/^(--|[a-z-]+$)/.test(prop)) throw new Error(`setEngStyle: use a kebab-case or custom property, not ${prop}`);

@@ -219,27 +219,30 @@ test('a vertical wheel over the media scrolls the frame @d1440', async ({ page }
   expect(await page.evaluate(() => scrollY)).toBe(0);
 });
 
-// Strip A (owner, research 2 A; replaces U53's peek, U82): one whole slide and nothing of the next (no fragment, no
-// "drag →"); behind it one blank card edge per slide still to come (two at most); a "k / n" counter and previous/next keys
-// at the caption row's right end (44 × 44 on touch, 35% at an end); arrow keys move it too; a one-slide item shows none.
+// Strip A (owner, research 2 A; replaces U53's peek, U82), a deck of cards since Dec 10: one whole card on top and no
+// other card's face beside or over it (no fragment, no "drag →"); behind it one blank card edge per slide still to come
+// (two at most); a "k / n" counter and previous/next keys at the caption row's right end (44 × 44 on touch, 35% at an
+// end); arrow keys move it too; a one-slide item shows none.
 const strip = (page: Page, id: string) =>
   page.locator(`article#${id}`).evaluate((a) => {
     const media = a.querySelector<HTMLElement>('.exp-media')!;
-    const r = media.getBoundingClientRect();
-    const deck = a.querySelector<HTMLElement>('.exp-deck');
-    const cards = deck ? [...deck.children].filter((c) => getComputedStyle(c).display !== 'none' && getComputedStyle(c).visibility !== 'hidden') : [];
-    const keys = [...a.querySelectorAll<HTMLElement>('[data-testid=strip-prev], [data-testid=strip-next]')].map((k) => {
-      const b = k.getBoundingClientRect();
-      return { off: k.getAttribute('aria-disabled') === 'true', o: getComputedStyle(k).opacity, w: b.width, h: b.height, label: k.getAttribute('aria-label') };
+    const count = a.querySelector('[data-testid=strip-count]')?.textContent ?? null;
+    const k = count ? Number(count.split('/')[0]) - 1 : 0;
+    const painted = (c: Element) => getComputedStyle(c).visibility !== 'hidden' && Number(getComputedStyle(c).opacity) > 0.02;
+    const blank = (c: Element) => Number(getComputedStyle(c, '::after').opacity) > 0.98;
+    const others = [...media.children].map((c, i) => ({ c, i })).filter(({ c, i }) => i !== k && painted(c));
+    const keys = [...a.querySelectorAll<HTMLElement>('[data-testid=strip-prev], [data-testid=strip-next]')].map((key) => {
+      const b = key.getBoundingClientRect();
+      return { off: key.getAttribute('aria-disabled') === 'true', o: getComputedStyle(key).opacity, w: b.width, h: b.height, label: key.getAttribute('aria-label') };
     });
-    // Any part of another slide inside the strip's visible box: a fragment.
-    const k = Math.round(media.scrollLeft / Math.max(1, media.clientWidth));
-    const bits = [...media.children].flatMap((c, i) => {
-      const b = c.getBoundingClientRect();
-      const w = Math.min(b.right, r.right) - Math.max(b.left, r.left);
-      return i !== k && w > 0.5 ? [`slide ${i + 1}: ${w.toFixed(1)} px`] : [];
-    });
-    return { count: a.querySelector('[data-testid=strip-count]')?.textContent ?? null, cards: cards.length, keys, bits, drag: !!a.querySelector('.exp-drag') };
+    return {
+      count,
+      // Another card whose face shows: a fragment. The cards behind show only blank edges.
+      bits: others.filter(({ c }) => !blank(c)).map(({ i }) => `slide ${i + 1}`),
+      cards: others.filter(({ c }) => blank(c)).length,
+      keys,
+      drag: !!a.querySelector('.exp-drag'),
+    };
   });
 
 test('strip A: one whole slide, a deck of blank edges, a counter and two keys @d1440 @d1024 @t390', async ({ page }) => {
@@ -287,9 +290,10 @@ for (const w of [320, 360])
     const over = (sel: string) =>
       page.locator(sel).first().evaluate((m) => {
         const cw = m.clientWidth;
+        // Layout widths: a deck's cards behind the top one are turned (a wider box, not a wider card).
         return [...m.querySelectorAll<HTMLElement>(':scope > *, :scope > .dsc-track > *')]
           .filter((c) => !c.classList.contains('dsc-track'))
-          .map((c) => c.getBoundingClientRect().width)
+          .map((c) => c.offsetWidth)
           .filter((x) => x > cw + 0.5)
           .map((x) => `${x.toFixed(1)} > ${cw}`);
       });
@@ -301,17 +305,22 @@ for (const w of [320, 360])
     expect((await strip(page, 'forge')).bits, 'a whole slide after the key').toEqual([]);
     await page.goto('/projects/crewmate/');
     await page.waitForSelector('html[data-engine=on][data-hydrated="1"]');
-    expect(await over('[data-testid=detail] .dsc-strip'), 'the crewmate detail').toEqual([]);
+    expect(await over('[data-testid=detail] .dsc-sbox > .exp-strip > .exp-media'), 'the crewmate detail').toEqual([]);
   });
 
 test('strip A: the advance takes 320 ms, the top card out to the left as the next one rises @d1440', async ({ page }) => {
   await land(page, '#streaming');
   await page.locator('article#streaming [data-testid=strip-next]').click();
   const d = await page.locator('article#streaming .exp-media').evaluate((m) =>
-    [...m.children].flatMap((c) => c.getAnimations().map((a) => Number((a.effect as KeyframeEffect).getTiming().duration))),
+    m
+      .getAnimations({ subtree: true })
+      // The cards' transitions (not the scan line's 300 ms sweep, a CSS animation; not a hidden card's visibility step).
+      .filter((a) => 'transitionProperty' in a && (a as CSSTransition).transitionProperty !== 'visibility')
+      .map((a) => `${(a as CSSTransition).transitionProperty} ${Number((a.effect as KeyframeEffect).getTiming().duration)}`),
   );
-  expect(d.length, 'both cards animate').toBeGreaterThanOrEqual(2);
-  for (const x of d) expect(x).toBe(320);
+  expect(d.filter((x) => x === 'transform 320').length, 'both cards move over 320 ms').toBeGreaterThanOrEqual(2);
+  // U115: the card going by fades within 120 ms (under the new top card); everything else takes the 320 ms.
+  for (const x of d) expect(['transform 320', 'opacity 320', 'opacity 120'], x).toContain(x);
 });
 
 test('strip A: two quick presses land on the third slide and stay there @d1440', async ({ page }) => {
@@ -326,11 +335,13 @@ test('strip A: two quick presses land on the third slide and stay there @d1440',
   expect(s.bits, 'no fragment').toEqual([]);
 });
 
-test('strip A: reduced motion moves the strip with no animation @rm1440', async ({ page }) => {
+test('strip A: reduced motion moves no card, the cards cross-fade @rm1440', async ({ page }) => {
   await land(page, '#streaming');
   await page.locator('article#streaming [data-testid=strip-next]').click();
-  const n = await page.locator('article#streaming .exp-media').evaluate((m) => [...m.children].flatMap((c) => c.getAnimations()).length);
-  expect(n).toBe(0);
+  const props = await page.locator('article#streaming .exp-media').evaluate((m) =>
+    m.getAnimations({ subtree: true }).map((a) => (a as CSSTransition).transitionProperty ?? 'animation'),
+  );
+  for (const p of props) expect(['opacity', 'visibility'], p).toContain(p);
   await expect.poll(async () => (await strip(page, 'streaming')).count).toBe('2 / 2');
 });
 

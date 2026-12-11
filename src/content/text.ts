@@ -84,6 +84,8 @@ function block(b: PanelBlock | { kind: 'er'; text: string; label: string }, acc:
       break;
     case 'board':
     case 'drawing': // a diagram's label is not answer text
+    case 'expStrip': // an Experience item's own parts: its own entry already carries them
+    case 'expFacts':
       break;
   }
 }
@@ -127,7 +129,7 @@ function experienceAcc(id: string, acc: Acc) {
     if (m.cap) acc.texts.push(typeof m.cap === 'string' ? m.cap : m.cap.text);
   });
   x.figs?.forEach((f) => acc.tiles.push(f));
-  x.mine?.forEach((m) => acc.texts.push(m.what));
+  x.worked?.forEach((m) => acc.texts.push(m.what));
   x.context?.forEach((c) => acc.texts.push(c.title, plain(c.body), c.source.text));
   x.links.forEach((l) => acc.texts.push(l.text, l.kind));
   deep(x.deep, acc);

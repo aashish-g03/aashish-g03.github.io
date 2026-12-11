@@ -477,8 +477,7 @@ export function Board({ where, slug, bar }: { where: Where; slug?: ProjectSlug; 
         // The swapped-in item from the top of the screen, entering as on a read (a cut under reduced motion).
         const d = l.querySelector<HTMLElement>('.dsc');
         if (d) d.scrollTop = 0;
-        const st = l.querySelector<HTMLElement>('.dsc-strip');
-        if (st) st.scrollLeft = st.scrollTop = 0;
+        // Its deck starts at its first card: bindDetail binds the new item's deck afresh (rendered at slide 1).
         if (reduced.current) l.getAnimations({ subtree: true }).forEach((a) => a.cancel());
         else swapIn(l);
       } else if (open.scan && !reduced.current) layerIn(l, root.current?.querySelector('.slot')?.getBoundingClientRect() ?? boardRect());

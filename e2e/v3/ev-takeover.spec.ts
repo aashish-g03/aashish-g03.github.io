@@ -27,8 +27,17 @@ async function atProjects(page: Page, sec = 'projects') {
 
 /** The handoff panel grown in place, in the band (its Open and body are live). */
 async function openPanel(page: Page, art = 'handoff') {
-  await scrollToBand(page, panel(page, art));
-  await expect(panel(page, art)).toHaveAttribute('data-p', 'open');
+  // Re-placed once: a panel just above (Forge over the work log's 64 px footer, U109) may open in the same moment and push
+  // it out of the band, where it closes again.
+  for (let k = 0; ; k++) {
+    await scrollToBand(page, panel(page, art));
+    try {
+      await expect(panel(page, art)).toHaveAttribute('data-p', 'open');
+      return;
+    } catch (e) {
+      if (k === 2) throw e;
+    }
+  }
 }
 
 /**

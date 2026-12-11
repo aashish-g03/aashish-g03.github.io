@@ -55,7 +55,11 @@ export type PanelBlock =
   | { kind: 'metricTiles'; groups: { title: string; tiles: { value: string; label: string }[] }[] }
   | { kind: 'sceneTiles'; tiles: { scene: SceneId; title: string; line: string; stack: string }[] }
   | { kind: 'board' }
-  | { kind: 'links'; links: LinkRef[] };
+  | { kind: 'links'; links: LinkRef[] }
+  // An Experience item's own parts, read from experience.ts (never copied): its strip from slide `from` (U110), and its
+  // "What I worked on" list, stack line and the links named in `links` (by their text).
+  | { kind: 'expStrip'; exp: ExpId; from: number }
+  | { kind: 'expFacts'; exp: ExpId; links: string[] };
 export type Panel = {
   id: ArtId;
   name: string;
@@ -83,8 +87,13 @@ export type ProjectDetail = {
   slides: Media[];
   figs: { value: string; label: string }[];
   stages?: boolean;
+  /** A real test run shown as text in place of media (Resume Forge, update 8 §2). */
+  test?: ProjectTest;
   deep: DeepSection[];
 };
+
+/** A real test, as text: its source lines, the values the code printed, and the runner's pass line. */
+export type ProjectTest = { source: string; code: string[]; printed: string; values: { label: string; value: string }[]; pass: string[] };
 
 export type ExperienceItem = {
   id: ExpId;
@@ -100,7 +109,14 @@ export type ExperienceItem = {
   figs?: { value: string; label: string }[];
   stages?: boolean;
   pills?: Pill[];
-  mine?: { what: string; who: 'me' | 'Leena AI' }[];
+  /**
+   * "What I worked on" (owner's pick, Dec 10): one row per piece of work, its right side only the fact the item already ties
+   * to it (`fact`, a string the item's own media shows; or `fig`, the index of one of its figures, moved onto the row, so
+   * its tile is not shown).
+   */
+  worked?: { what: string; fact?: string; fig?: number }[];
+  /** The deep section the "What I worked on" list was built from: not shown (the list carries it). */
+  workedFrom?: string;
   context?: { title: string; body: RichText; source: LinkRef }[]; // Leena product context, always with its docs link
   links: (LinkRef & { kind: string })[];
   deep: DeepSection[];

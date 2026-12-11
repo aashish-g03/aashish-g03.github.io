@@ -99,15 +99,18 @@ export function useDetailMedia(root: RefObject<HTMLElement | null>, slug: string
      * when the pick or the items on screen change, so an unchanged pick never re-renders the detail (CP44c I-new-1).
      */
     const pick = () => {
-      const ok = [...seen.current].filter(([id]) => !PAUSED.has(id) && !(reducedNow() && !PLAYED.has(id)));
+      // A deck's card that is not on top (its face blank behind the top one, or gone by) counts as out of view: it is never
+      // the one to move, and a paused one there no longer holds the focus.
+      const shown = [...seen.current].filter(([, h]) => !h.closest('.exp-slide:not([data-d="0"])'));
+      const ok = shown.filter(([id]) => !PAUSED.has(id) && !(reducedNow() && !PLAYED.has(id)));
       // II pressed on the item in focus: it stills, and no other starts while it keeps the focus (U32).
-      const still = !!held.current && PAUSED.has(held.current) && seen.current.has(held.current);
+      const still = !!held.current && PAUSED.has(held.current) && shown.some(([id]) => id === held.current);
       let best: string | null = still ? held.current : held.current && ok.some(([id]) => id === held.current) ? held.current : null;
       if (!best && ok.length === 1) best = ok[0][0];
       // In the strip, the first slide in view moves first (U88: reading order, never the second of two whole slides);
       // elsewhere the one nearest the screen's centre.
       if (!best && ok.length > 1) {
-        const strip = ok.filter(([, h]) => h.closest('.dsc-strip'));
+        const strip = ok.filter(([, h]) => h.closest('.dsc-strip, .exp-media'));
         if (strip.length) best = strip.sort(([, a], [, b]) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1))[0][0];
       }
       if (!best && ok.length > 1) {
@@ -161,6 +164,10 @@ export function useDetailMedia(root: RefObject<HTMLElement | null>, slug: string
       soon();
     }, { signal: ctl.signal });
     el.addEventListener('scroll', onScroll, { signal: ctl.signal, capture: true, passive: true });
+    // The deck's top card changed: the pick follows it.
+    const mo = new MutationObserver(soon);
+    mo.observe(el, { subtree: true, attributes: true, attributeFilter: ['data-d'] });
+    ctl.signal.addEventListener('abort', () => mo.disconnect());
     addEventListener('scroll', onScroll, { signal: ctl.signal, passive: true });
     const scenes = runs.current;
     return () => {

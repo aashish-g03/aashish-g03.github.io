@@ -50,6 +50,24 @@ const keys = (r: Parts, p: string) =>
     .sort((a, b) => Number(a.slice(p.length)) - Number(b.slice(p.length)))
     .map((k) => r[k]);
 
+/** A before/after (streaming, voice): the `w` blocks open one at a time over [a, b]; the `a` blocks all at once at b. */
+function beforeAfter(r: Parts, set: Set, a: number, b: number): Draw {
+  const words = keys(r, 'w');
+  const whole = keys(r, 'a');
+  return (t) => {
+    // Word i shows from a + i/n of the reveal, so the last one shows a whole step before b and stays through the finished
+    // frame (with floor(n·k) it only showed at exactly b: a frame sampled just before the end lacked "window.").
+    const shown = t < a ? 0 : Math.min(words.length, Math.floor(words.length * seg(t, a, b)) + 1);
+    words.forEach((w, i) => set(w, 'opacity', i < shown ? 1 : 0));
+    whole.forEach((w) => set(w, 'opacity', t >= b ? 1 : 0));
+  };
+}
+/** Pills `p0…` lit one at a time, each from its time in `at` (the last stays lit). */
+function lightInTurn(r: Parts, set: Set, t: number, at: number[]) {
+  const on = at.filter((a) => t >= a).length - 1;
+  keys(r, 'p').forEach((p, i) => set(p, 'class', i === on ? 'on' : null));
+}
+
 const DEFS: Partial<Record<SceneId, Def>> = {
   handoff: {
     P: 8000,
@@ -75,111 +93,107 @@ const DEFS: Partial<Record<SceneId, Def>> = {
       };
     },
   },
+  // U111b: the real batch's rows land with their step (`data-t`), the reconciliation types in, then the 10-day run.
   spark: {
-    P: 9600,
-    still: 8200,
-    from: 2400,
+    P: 10400,
+    still: 9000,
+    from: 400,
     make(r, set) {
-      const steps = keys(r, 's');
-      const rows = keys(r, 't');
-      const res = keys(r, 'r');
+      const steps = keys(r, 's').map((el) => ({ el, a: num(el, 'data-t') }));
+      const rows = [...keys(r, 'r'), ...keys(r, 'u')].map((el) => ({ el, a: num(el, 'data-t') }));
       return (t) => {
-        const st = t < 1600 ? 0 : t < 3800 ? 1 : t < 6000 ? 2 : 3;
-        steps.forEach((s, i) => set(s, 'class', i === st ? 'on' : null));
-        rows.forEach((row, i) => {
-          set(row, 'opacity', seg(t, 300 + i * 300, 700 + i * 300));
-          set(res[i], 'opacity', seg(t, 1900 + i * 550, 2300 + i * 550));
-        });
-        set(r.m0, 'opacity', seg(t, 4000, 4400));
-        set(r.m1, 'opacity', seg(t, 4900, 5300));
-        set(r.m0, 'class', t > 5300 ? 'dim' : null);
-        typeLines(set, [r.ck0, r.ck1].filter(Boolean), t, 6200, 7600);
+        const st = steps.filter((s) => t >= s.a).length - 1;
+        steps.forEach((s, i) => set(s.el, 'class', `sc-m ${i === st ? 'sc-acc' : 'sc-ink'}`));
+        for (const { el, a } of rows) set(el, 'opacity', seg(t, a, a + 400) >= 1 ? null : seg(t, a, a + 400).toFixed(2));
+        typeLines(set, [r.ck0], t, 5000, 6200);
       };
     },
   },
-  // At 0.6× its first pace (owner 13:01: word by word, calm): every time in its loop is the first one ÷ 0.6.
+  // The item's own sentence, one word at a time over 7.33 s (0.6× the first pace, owner 13:01; words, not blocks, owner
+  // Dec 10). Voice keeps U111c's before/after: "all at once" shows nothing until the end, then every block together.
   streaming: {
     P: 10667,
     still: 8667,
-    from: 5000,
-    make(r, set) {
-      const x0 = num(r.dot, 'data-x0');
-      const x1 = num(r.dot, 'data-x1');
-      const nodes = keys(r, 'n').map((g) => {
-        const rect = g.querySelector('rect')!;
-        const w = num(rect, 'width');
-        return { g, c: num(rect, 'x') + w / 2, half: w / 2 };
-      });
-      const words = keys(r, 'w');
-      return (t) => {
-        const x = x0 + ((t % 1167) / 1167) * (x1 - x0);
-        const live = t < 8333;
-        set(r.dot, 'cx', x.toFixed(1));
-        set(r.dot, 'opacity', live ? 1 : 0);
-        for (const n of nodes) set(n.g, 'class', live && Math.abs(x - n.c) < n.half ? 'on' : null);
-        const shown = Math.floor(words.length * seg(t, 667, 8000));
-        words.forEach((w, i) => set(w, 'opacity', i < shown ? 1 : 0));
-      };
-    },
+    from: 300,
+    make: (r, set) => beforeAfter(r, set, 667, 8000),
   },
   voice: {
-    P: 6000,
-    still: 4800,
-    from: 2400,
-    make(r, set) {
-      const X = num(r.tr, 'x');
-      const W = num(r.tr, 'width');
-      const lanes = keys(r, 'l').map((l) => {
-        const a = (num(l, 'x') - X) / W;
-        return { l, a, b: a + num(l, 'width') / W };
-      });
-      return (t) => {
-        const k = seg(t, 200, 4600);
-        const x = (X + W * k).toFixed(1);
-        set(r.ph, 'x1', x);
-        set(r.ph, 'x2', x);
-        for (const { l, a, b } of lanes) set(l, 'width', Math.max(0, W * (clamp(k, a, b) - a)).toFixed(1));
-      };
-    },
+    P: 8000,
+    still: 6600,
+    from: 300,
+    make: (r, set) => beforeAfter(r, set, 500, 5400),
   },
   evals: {
-    P: 6400,
-    still: 5400,
-    from: 1800,
+    P: 7600,
+    still: 6600,
+    from: 500,
     make(r, set) {
-      // Each ring's finished state is the skeleton's (`done`, or `ok`/`bad`): it is reached once the case has run.
-      const rings = keys(r, 'd').map((d) => ({ d, end: [...d.classList].filter((c) => c !== 'sc-ring').join(' ') }));
-      const res = keys(r, 'r');
+      // Each ring's finished state is the skeleton's (`done`): a run slot fills once its run is over. Row by row, left to right.
+      const rings = keys(r, 'd');
       return (t) => {
-        rings.forEach(({ d, end }, i) => {
-          const a = 300 + i * 700;
-          const done = t > a + 450;
-          if (res[i]) set(res[i], 'opacity', done ? 1 : 0);
-          set(d, 'class', `sc-ring${t > a && !done ? ' run' : ''}${done && end ? ` ${end}` : ''}`);
+        rings.forEach((d, i) => {
+          const a = 300 + i * 120;
+          set(d, 'class', t > a + 200 ? 'sc-ring done' : t > a ? 'sc-ring run' : 'sc-ring');
         });
       };
     },
   },
   matching: {
-    P: 6000,
-    still: 4600,
-    from: 1200,
+    P: 7200,
+    still: 5800,
+    from: 600,
     make(r, set) {
-      let top = 0;
-      const rows = keys(r, 'r').map((g) => {
-        const m = /translate\(([-\d.]+)/.exec(g.getAttribute('transform') ?? '');
-        return { g, dx: m ? Number(m[1]) : 0, top: g.classList.contains('on') ? top++ : -1 };
-      });
+      const fw = num(r.f0, 'width');
       return (t) => {
-        for (const { g, dx, top: k } of rows) {
-          if (k < 0) {
-            set(g, 'opacity', (1 - 0.6 * seg(t, 1800, 2400)).toFixed(3));
-            continue;
-          }
-          const e = out3(seg(t, 1800 + k * 250, 2700 + k * 250));
-          set(g, 'transform', e > 0 ? `translate(${(dx * e).toFixed(1)} 0)` : null);
-          set(g, 'class', e > 0.5 ? 'on' : null);
+        lightInTurn(r, set, t, [300, 1200, 2100]);
+        set(r.f0, 'width', (fw * out3(seg(t, 2900, 4300))).toFixed(1));
+        set(r.v0, 'opacity', seg(t, 3900, 4400) >= 1 ? null : seg(t, 3900, 4400).toFixed(2));
+      };
+    },
+  },
+  backend: {
+    P: 7600,
+    still: 6200,
+    from: 900,
+    make(r, set) {
+      const figs: [SVGElement, number][] = [
+        [r.v0, 200],
+        [r.v1, 400],
+        [r.v2, 2700],
+        [r.v3, 4100],
+      ];
+      return (t) => {
+        lightInTurn(r, set, t, [1200, 2400, 3800]);
+        for (const [el, a] of figs) set(el, 'opacity', seg(t, a, a + 500) >= 1 ? null : seg(t, a, a + 500).toFixed(2));
+      };
+    },
+  },
+  // crewmate's README recording at its true pace: every timed part carries the recording's own ms (`data-t`, and `data-until` when
+  // a later line replaces it); the lanes' bars grow with the clock to their ■ done; each line pulses events.ndjson → watch.
+  'crew-run': {
+    P: 82000,
+    still: 80000,
+    from: 0,
+    make(r, set) {
+      const timed = Object.keys(r)
+        .filter((k) => /^(e|dn)\d+$|^en0$/.test(k))
+        .map((k) => ({ el: r[k], a: num(r[k], 'data-t'), b: r[k].hasAttribute('data-until') ? num(r[k], 'data-until') : Infinity, cls: r[k].getAttribute('class') }));
+      const fills = keys(r, 'lf').map((el) => ({ el, w: num(el, 'width'), t1: num(el, 'data-t1') }));
+      const tens = keys(r, 'ct');
+      const units = keys(r, 'cu');
+      const beats = timed.filter((x) => x.el.hasAttribute('data-ln')).map((x) => x.a);
+      const pulse = [r.p0, r.p1].filter(Boolean).map((el) => ({ el, cls: el.getAttribute('class') }));
+      return (t) => {
+        for (const x of timed) {
+          if (x.el === r.en0) set(x.el, 'class', t >= x.a ? x.cls : null);
+          else set(x.el, 'opacity', t >= x.a && t < x.b ? null : 0);
         }
+        for (const { el, w, t1 } of fills) set(el, 'width', ((w * Math.min(t, t1)) / t1).toFixed(2));
+        const sec = Math.min(75, Math.floor(t / 1000));
+        tens.forEach((el, d) => set(el, 'opacity', sec >= 10 && Math.floor(sec / 10) === d ? null : 0));
+        units.forEach((el, d) => set(el, 'opacity', sec % 10 === d ? null : 0));
+        const on = beats.some((a) => t >= a && t < a + 600);
+        for (const p of pulse) set(p.el, 'class', on ? 'sc-m sc-acc' : p.cls);
       };
     },
   },

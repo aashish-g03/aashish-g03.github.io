@@ -16,7 +16,7 @@ import { bezier } from '@/lib/bezier';
 import { HOME_PATHS } from '@/lib/home';
 import { on } from '@/lib/v3-events';
 import { beatEl, beatParked, finishPlaying, playingEl, writeOne } from './beats';
-import { removeEngAttr, setEngAttr, setEngStyle, written } from './dom';
+import { removeEngAttr, setEngAttr, setEngStyle, tabIn, tabOut as ctrlOut, written } from './dom';
 import { afterTouch, fastNow, inTouchWindow, isGliding, register, request, scrollOwn, type FrameIn } from './frame';
 import type { Band } from './layout-types';
 import { unitTop, viewBand } from './layout';
@@ -236,8 +236,8 @@ function softEdge(g: Geom, lft: number, rgt: number, e: number): string | null {
 function tabOut(x: Els, out: boolean) {
   for (const c of x.full.querySelectorAll<HTMLElement>(out ? CTRLS : '[data-eng-attrs~="tabindex"]')) {
     if (c.closest('[data-testid=board]')) continue;
-    if (out) setEngAttr(c, 'tabindex', '-1');
-    else removeEngAttr(c, 'tabindex');
+    if (out) ctrlOut(c);
+    else tabIn(c);
   }
 }
 

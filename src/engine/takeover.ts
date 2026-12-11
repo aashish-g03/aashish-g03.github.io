@@ -17,7 +17,7 @@ import { closeLayer, isTopLayer, openLayer } from '@/lib/layers';
 import { bezier } from '@/lib/bezier';
 import { on } from '@/lib/v3-events';
 import { machine } from './composer';
-import { removeEngAttr, setEngAttr, setEngStyle } from './dom';
+import { removeEngAttr, setEngAttr, setEngStyle, tabIn, tabOut } from './dom';
 import { register, request, type FrameIn } from './frame';
 import { PANEL_MS } from './lines';
 import { afterRestore, type Mount } from './module';
@@ -212,7 +212,7 @@ export const mount: Mount = (doc) => {
     cur = o;
     mark(o);
     for (const c of el.querySelectorAll<HTMLElement>('[data-eng-attrs~="tabindex"][tabindex="-1"]')) {
-      removeEngAttr(c, 'tabindex');
+      tabIn(c);
       o.tabbed.push(c);
     }
     hide(true);
@@ -239,7 +239,7 @@ export const mount: Mount = (doc) => {
     // The bar's Open shows again from here (CSS keys Close on `data-open`), so focus can return to it now.
     setEngAttr(o.el, 'data-closing', '');
     // Back out of the Tab order only while the panel engine still runs (it held the panel as it was).
-    if (o.sec.hasAttribute('data-p')) for (const c of o.tabbed) setEngAttr(c, 'tabindex', '-1');
+    if (o.sec.hasAttribute('data-p')) for (const c of o.tabbed) tabOut(c);
     hide(false);
     const openBtn = o.sec.querySelector<HTMLElement>('.bar .open');
     const card = o.sec.querySelector<HTMLElement>('.pv');

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { engineOn, PAUSE_IDS, scrollToBand, settled, touch } from './lib';
-import { MEDIA_AT, media, moves, still, type MediaId } from './media';
+import { MEDIA_AT, media, moves, still, toTop, type MediaId } from './media';
 import { contactUnit } from '@/content/contact-unit';
 
 /**
@@ -14,8 +14,11 @@ import { contactUnit } from '@/content/contact-unit';
 const control = (page: Page, id: MediaId) => page.getByTestId(`pause-${id}`).filter({ visible: true }).first();
 
 async function at(page: Page, id: MediaId) {
+  await page.goto('about:blank');
   await page.goto(MEDIA_AT[id]);
   await engineOn(page);
+  // A deck's card is met on top (a card behind is inert, its face blank).
+  await toTop(page, page.getByTestId(`pause-${id}`).first());
   // The controller loads after `load`: the control names its state once it is wired.
   await expect(control(page, id)).toHaveAttribute('aria-label', /animation/);
   await media(page, id).scrollIntoViewIfNeeded();
@@ -85,17 +88,17 @@ test('reduced motion: every item starts paused; Play plays only that item @rm144
     await expect(b).toHaveAttribute('aria-label', contactUnit.aria.play);
     expect(await still(media(page, id)), `${id}: starts still`).toBe(true);
   }
-  // On the crewmate detail both GIFs are on screen: Play on one moves it, and the other stays on its still.
+  // On the crewmate deck: Play on one GIF moves it, and the other stays on its still.
   await at(page, 'crewmate-ask');
   await control(page, 'crewmate-ask').click();
   await expect(control(page, 'crewmate-ask')).toHaveAttribute('aria-pressed', 'false');
   // What the slide paints: the detail's trimmed overlay while it plays, else the still.
   const painted = (id: MediaId) =>
-    media(page, id).evaluate((el) => (el.querySelector<HTMLImageElement>('img.gplay[data-shown]') ?? el.querySelector<HTMLImageElement>('img')!).currentSrc);
+    page.locator(`[data-gif-id=${id}]`).first().evaluate((el) => (el.querySelector<HTMLImageElement>('img.gplay[data-shown]') ?? el.querySelector<HTMLImageElement>('img')!).currentSrc);
   await expect.poll(() => painted('crewmate-ask')).toMatch(/-trim\.gif$/);
   expect(await moves(media(page, 'crewmate-ask')), 'the played GIF moves').toBe(true);
+  // The other GIF (gone by, behind the deck's top card) stays on its still.
   await expect.poll(() => painted('crewmate-critique')).toMatch(/-last\.webp$/);
-  expect(await still(media(page, 'crewmate-critique')), 'the other GIF stays still').toBe(true);
   // A scene too: Play moves it.
   await at(page, 'handoff');
   await control(page, 'handoff').click();
@@ -181,25 +184,25 @@ test('U31/U32 Home work log: ▶ on a still tile plays it and stills the other; 
   expect(after.filter(Boolean).length, `nothing moves after II (moving: ${ids.filter((_, i) => after[i])}, pressed then: ${other}, was: ${on}; a second later still moving: ${again && ids.filter((_, i) => again[i])}; page before ${JSON.stringify(before)} after ${JSON.stringify(await where())})`).toBe(0);
 });
 
-test('U31/U32 detail GIFs: ▶ on the still GIF plays it and stills the other; II stills it @d1440', async ({ page }) => {
+// U31/U32 on the deck (owner, Dec 10): only the top card's GIF plays; II stills it and nothing else starts; › brings the
+// next GIF up, which plays, and the one gone by shows its still.
+test("U31/U32 detail GIFs: the top GIF plays, II stills it, the next card's GIF plays once on top @d1440", async ({ page }) => {
   await page.goto('/projects/crewmate/');
   await engineOn(page);
   await page.mouse.move(2, 2);
   const ids = ['crewmate-critique', 'crewmate-ask'] as const;
-  const btn = (id: string) => page.getByTestId(`pause-${id}`).filter({ visible: true }).first();
+  const btn = (id: string) => page.getByTestId(`pause-${id}`).first();
   const playing = (id: string) => page.locator(`[data-gif-id=${id}] img.gplay[data-shown]`).count();
-  await expect.poll(async () => (await Promise.all(ids.map(playing))).reduce((a, b) => a + b, 0), { timeout: 10_000 }).toBe(1);
-  const on = (await playing(ids[0])) ? ids[0] : ids[1];
-  const other = on === ids[0] ? ids[1] : ids[0];
-  await expect(btn(on)).toHaveAttribute('aria-pressed', 'false');
-  await expect(btn(other)).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(async () => (await glyph(btn(on))) !== (await glyph(btn(other))), { message: 'II and ▶ differ' }).toBe(true);
-  await mouseClick(page, btn(other));
-  await expect.poll(() => playing(other)).toBe(1);
-  await expect.poll(() => playing(on)).toBe(0);
-  await expect(btn(other)).toHaveAttribute('aria-pressed', 'false');
-  await mouseClick(page, btn(other));
-  await expect(btn(other)).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => playing(other)).toBe(0);
-  expect(await playing(on), 'nothing else starts').toBe(0);
+  await expect.poll(() => playing(ids[0]), { timeout: 10_000 }).toBe(1);
+  expect(await playing(ids[1]), 'the card behind is still').toBe(0);
+  await expect(btn(ids[0])).toHaveAttribute('aria-pressed', 'false');
+  await expect(btn(ids[1])).toHaveAttribute('aria-pressed', 'true');
+  await mouseClick(page, btn(ids[0]));
+  await expect(btn(ids[0])).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => playing(ids[0])).toBe(0);
+  expect(await playing(ids[1]), 'nothing else starts').toBe(0);
+  await page.getByTestId('detail').first().getByTestId('strip-next').click();
+  await expect.poll(() => playing(ids[1]), { timeout: 10_000 }).toBe(1);
+  await expect(btn(ids[1])).toHaveAttribute('aria-pressed', 'false');
+  expect(await playing(ids[0]), 'the one gone by stays still').toBe(0);
 });

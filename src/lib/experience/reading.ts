@@ -12,6 +12,7 @@ import { replaceHash } from '@/lib/history';
 import { liquidOpen } from '@/lib/motion/liquid';
 import { machine } from '@/engine/composer';
 import { removeEngAttr, setEngAttr, setEngStyle, written } from '@/engine/dom';
+import { bindDeck, type Deck } from '@/lib/strip/deck';
 import type { Mount } from '@/engine/module';
 import { has, use } from '@/engine/services';
 
@@ -41,9 +42,6 @@ const AT_TOP = 2;
 const OUT_MS = 200;
 const SCAN_MS = 300;
 const EASE2 = 'cubic-bezier(.625,.05,0,1)';
-/** Strip A (owner, research 2 A): a key's advance, the top card out 24 px to the side as the next one rises from the deck. */
-const ADVANCE_MS = 320;
-const ADVANCE_PX = 24;
 const QIN = 'cubic-bezier(.55,.085,.68,.53)';
 
 let api: { select(id: string, focus: boolean): void; close(): void } | null = null;
@@ -105,7 +103,6 @@ export const mount: Mount = (root) => {
     timers.clear();
     for (const a of arts) {
       removeEngAttr(a, 'data-entering');
-      a.querySelectorAll('[data-moving]').forEach((m) => removeEngAttr(m, 'data-moving'));
       a.querySelectorAll('[data-scan]').forEach((s) => removeEngAttr(s, 'data-scan'));
     }
   };
@@ -185,91 +182,22 @@ export const mount: Mount = (root) => {
     if (st > (reduced() ? AT_TOP : CUE_AWAY)) away = true;
     else if (st <= AT_TOP) away = false;
     const rest = frame.scrollHeight - frame.clientHeight - st;
-    if (rest > AT_TOP && !away) setEngAttr(frame, 'data-more', '');
+    // A remainder the cue's own band would cover is not "more below" (U112; the detail screen's rule, detail-strip.ts).
+    if (rest > CUE && !away) setEngAttr(frame, 'data-more', '');
     else removeEngAttr(frame, 'data-more');
   };
 
-  // ---- strip A (owner, research 2 A): one whole slide; the counter, the keys and the deck follow the slide in view ----
-  /** A strip's step: a slide and the gap after it, from the first two slides' places (rstrip minor 1: never assume the
-   *  strip is one slide wide), else the strip and its gap. */
-  const step = (m: HTMLElement) => {
-    const [a, b] = m.children as unknown as HTMLElement[];
-    return a && b ? b.offsetLeft - a.offsetLeft || 1 : m.clientWidth + (parseFloat(getComputedStyle(m).columnGap) || 0);
-  };
-  const slideAt = (m: HTMLElement) => Math.max(0, Math.min(m.children.length - 1, Math.round(m.scrollLeft / Math.max(1, step(m)))));
-  /** Writes the counter, the keys' ends and the deck's edges for slide `k` (only what changed). */
-  const syncStrip = (m: HTMLElement, k = slideAt(m)) => {
-    const box = m.parentElement;
-    if (!box?.classList.contains('exp-strip')) return;
-    const n = m.children.length;
-    const count = box.querySelector<HTMLElement>('.strip-count');
-    const text = `${k + 1} / ${n}`;
-    if (count && count.textContent !== text) count.textContent = text;
-    for (const key of box.querySelectorAll<HTMLElement>('.strip-key')) {
-      const end = key.dataset.dir === '-1' ? k <= 0 : k >= n - 1;
-      if (key.getAttribute('aria-disabled') !== String(end)) key.setAttribute('aria-disabled', String(end));
-    }
-    const left = String(Math.min(2, n - 1 - k));
-    if (box.getAttribute('data-left') !== left) box.setAttribute('data-left', left);
-  };
-  /**
-   * A key's (or an arrow key's) move to slide `to`: the strip lands on it at once, and over 320 ms (--ease2) the card that
-   * was on top slides 24 px out to the side and fades while the new one rises from the deck (or, going back, comes in
-   * from the side as the old one sinks into the deck); the scan-line nod sweeps the new one. Instant under reduced motion.
-   */
-  const moving = new Map<HTMLElement, number>();
-  const go = (m: HTMLElement, to: number) => {
-    const n = m.children.length;
-    const from = slideAt(m);
-    if (to < 0 || to >= n || to === from) return;
-    for (const c of m.children) for (const an of c.getAnimations()) if (anims.has(an)) an.cancel();
-    // Snapping is off while the cards move: Chrome re-snaps to a snapped slide's moving box (the old card, drawn back over
-    // the new one), which carried the strip back to it.
-    if (!reduced()) {
-      // A second press restarts the window: the first press's end must not turn snapping back on mid-move.
-      const t = moving.get(m);
-      if (t !== undefined) {
-        clearTimeout(t);
-        timers.delete(t);
-      }
-      setEngAttr(m, 'data-moving', '');
-      const t2 = window.setTimeout(() => {
-        timers.delete(t2);
-        moving.delete(m);
-        removeEngAttr(m, 'data-moving');
-      }, ADVANCE_MS + 20);
-      timers.add(t2);
-      moving.set(m, t2);
-    }
-    const s0 = m.scrollLeft;
-    m.scrollLeft = to * step(m);
-    const dx = m.scrollLeft - s0;
-    syncStrip(m, to);
-    if (reduced()) return;
-    const fwd = to > from;
-    const out = m.children[from] as HTMLElement;
-    const inn = m.children[to] as HTMLElement;
-    // The old card drawn where it was (it moved by dx with the scroll), over the new one.
-    const deck = 'translate(14px, 5px) rotate(1.3deg)';
-    play(
-      out,
-      [
-        { transform: `translateX(${dx}px)`, opacity: 1, zIndex: 1 },
-        { transform: fwd ? `translateX(${dx - ADVANCE_PX}px)` : `translateX(${dx}px) ${deck}`, opacity: 0, zIndex: 1 },
-      ],
-      { duration: ADVANCE_MS, fill: 'none' },
-    );
-    play(inn, [{ transform: fwd ? deck : `translateX(${-ADVANCE_PX}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: ADVANCE_MS });
-    setEngAttr(inn, 'data-scan', '');
-    later(() => removeEngAttr(inn, 'data-scan'), SCAN_MS + 40);
-  };
+  // ---- the media decks (owner, Dec 10; lib/strip/deck.ts): each article's strip, bound once, at its first card ----
+  const decks = new Map<HTMLElement, Deck>();
+  for (const a of arts) {
+    const box = a.querySelector<HTMLElement>('.exp-strip');
+    if (box) decks.set(a, bindDeck(box));
+  }
   const relayout = () => {
     if (disposed) return; // a late fonts.ready after a re-mount must not write over the new instance
     size();
     cap();
     cue();
-    const m = current ? art(current)?.querySelector<HTMLElement>('.exp-media') : null;
-    if (m) syncStrip(m);
   };
 
   // ---- selection ----
@@ -333,7 +261,7 @@ export const mount: Mount = (root) => {
     mark(id);
     frame.scrollTop = 0;
     const media = a.querySelector<HTMLElement>('.exp-media');
-    if (media) media.scrollLeft = 0;
+    decks.get(a)?.go(0, { instant: true });
     relayout();
     if (focus) a.querySelector<HTMLElement>('.exp-t')?.focus({ preventScroll: true });
     if (how === 'load') {
@@ -431,12 +359,6 @@ export const mount: Mount = (root) => {
   const onClick = (e: MouseEvent) => {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     const t = e.target as Element;
-    const key = t.closest<HTMLElement>('.exp-strip .strip-key');
-    if (key && frame.contains(key)) {
-      const m = key.closest('.exp-strip')?.querySelector<HTMLElement>('.exp-media');
-      if (m && key.getAttribute('aria-disabled') !== 'true') go(m, slideAt(m) + Number(key.dataset.dir));
-      return;
-    }
     const x = t.closest<HTMLAnchorElement>('[data-testid=reading-close]');
     if (x && frame.contains(x)) {
       e.preventDefault();
@@ -452,16 +374,6 @@ export const mount: Mount = (root) => {
     }
   };
   const onKey = (e: KeyboardEvent) => {
-    // The arrow keys on a strip (or its keys) move it a slide, as the keys do.
-    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.defaultPrevented && !e.altKey && !e.metaKey && !e.ctrlKey) {
-      const box = (e.target as Element | null)?.closest?.('.exp-strip');
-      const m = box && frame.contains(box) ? box.querySelector<HTMLElement>('.exp-media') : null;
-      if (m) {
-        e.preventDefault();
-        go(m, slideAt(m) + (e.key === 'ArrowRight' ? 1 : -1));
-        return;
-      }
-    }
     if (e.key !== 'Escape' || !current || e.defaultPrevented) return;
     const a = art(current);
     if (a && document.activeElement && a.contains(document.activeElement)) {
@@ -476,60 +388,10 @@ export const mount: Mount = (root) => {
     if (id && id !== (pending ?? current)) doSelect(id, true);
   };
   const onScroll = () => cue();
-  const onMediaScroll = (e: Event) => {
-    const m = e.target as HTMLElement;
-    if (m.classList?.contains('exp-media')) syncStrip(m);
-  };
-
-  // A mouse drag moves the media sideways (touch and trackpads scroll it natively); a vertical wheel over it falls
-  // through to the frame, since the media only scrolls sideways. Snapping is off while the pointer holds it.
-  let drag: { m: HTMLElement; id: number; x0: number; s0: number; moved: boolean } | null = null;
-  const onDown = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return;
-    const m = (e.target as Element).closest<HTMLElement>('.exp-media');
-    if (!m || !frame.contains(m) || m.scrollWidth <= m.clientWidth + 2) return;
-    drag = { m, id: e.pointerId, x0: e.clientX, s0: m.scrollLeft, moved: false };
-  };
-  const onMove = (e: PointerEvent) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const dx = e.clientX - drag.x0;
-    if (!drag.moved && Math.abs(dx) < 4) return;
-    if (!drag.moved) {
-      drag.moved = true;
-      setEngAttr(drag.m, 'data-grab', '');
-      drag.m.setPointerCapture(e.pointerId);
-    }
-    drag.m.scrollLeft = drag.s0 - dx;
-  };
-  const onUp = (e: PointerEvent) => {
-    if (!drag || e.pointerId !== drag.id) return;
-    const { m, moved } = drag;
-    drag = null;
-    if (!moved) return;
-    const k = slideAt(m);
-    const left = m.scrollLeft;
-    removeEngAttr(m, 'data-grab');
-    // Re-enabling snap jumps to a snap point; start from where the drag left it, then ease to the nearest slide.
-    m.scrollLeft = left;
-    m.scrollTo({ left: k * step(m), behavior: reduced() ? 'auto' : 'smooth' });
-    // A drag never clicks a link inside the slide.
-    const stop = (c: MouseEvent) => {
-      c.preventDefault();
-      c.stopPropagation();
-    };
-    m.addEventListener('click', stop, { capture: true, once: true });
-    later(() => m.removeEventListener('click', stop, { capture: true }), 0);
-  };
-
   root.addEventListener('click', onClick);
   root.addEventListener('keydown', onKey);
   addEventListener('hashchange', onHash);
   frame.addEventListener('scroll', onScroll, { passive: true });
-  frame.addEventListener('scroll', onMediaScroll, { passive: true, capture: true });
-  frame.addEventListener('pointerdown', onDown);
-  frame.addEventListener('pointermove', onMove);
-  frame.addEventListener('pointerup', onUp);
-  frame.addEventListener('pointercancel', onUp);
 
   // The composer's geometry (BAR, PLATE, a morph's end), the viewport, the lead slot filling above the grid, fonts.
   const unsub = machine().subscribe((_s, g) => {
@@ -558,6 +420,7 @@ export const mount: Mount = (root) => {
     gen += 1;
     stopMotion();
     api = null;
+    for (const d of decks.values()) d.dispose();
     unsub();
     ro?.disconnect();
     root.removeEventListener('click', onClick);
@@ -566,10 +429,5 @@ export const mount: Mount = (root) => {
     removeEventListener('resize', onResize);
     wide.removeEventListener('change', onResize);
     frame.removeEventListener('scroll', onScroll);
-    frame.removeEventListener('scroll', onMediaScroll, { capture: true });
-    frame.removeEventListener('pointerdown', onDown);
-    frame.removeEventListener('pointermove', onMove);
-    frame.removeEventListener('pointerup', onUp);
-    frame.removeEventListener('pointercancel', onUp);
   };
 };

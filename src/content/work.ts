@@ -1,4 +1,4 @@
-import type { ProjectDetail, ProjectSlug, RichText } from './types';
+import type { ProjectDetail, ProjectSlug, ProjectTest, RichText } from './types';
 
 // Cite marks: `text` is the cited figure (absent for a bare source chip), `marker` the label after ↗, `source` the host.
 // The four project details, in board order (§8.9 wins; sources P, chat-mockup.html:792–809, and SP, chat-detail.js:23–62).
@@ -39,6 +39,8 @@ export const CRITIQUE_CAP: RichText = [
   { link: { text: 'launch post ↗', href: W1, ext: true } },
   '. Both end done: Codex in 33 s, Gemini in 75 s.',
 ];
+/** The crew-run scene's source line, worded from crewmate's README ("Real output … recorded on 2026-11-01"). */
+export const CREW_RUN_CAP: RichText = ['Real output from ', { code: 'crewmate' }, ' against the real ', { code: 'codex' }, ' and ', { code: 'agy' }, ' CLIs, recorded on 2026-11-01.'];
 export const SPARK_CAP: RichText = ['One batch through the four steps.'];
 const sparkOne = "A pipeline for financial transactions that sets bad records aside, keeps history, and checks the result against the day's manifest.";
 const sparkHow = [
@@ -47,6 +49,45 @@ const sparkHow = [
   ['SCD Type 2 history (expire, then append)'],
   ['Reconciled against a daily manifest'],
 ];
+
+/** Resume Forge (update 8 copy §2, approved Dec 9). */
+const rfOne = 'Reads a job description, scores how well a resume covers it, and suggests edits you approve one by one.';
+const rfHow = [
+  ["The model's output must pass a schema check. If it fails, the call is retried with the error included."],
+  ['Two model providers, OpenAI and Gemini, with fallback from one to the other.'],
+  ["The score is 70% must-haves and 30% nice-to-haves, capped at 49 when must-have coverage is under 50%, so a resume can't look like a fit on extras alone."],
+  ['Skill aliases (k8s → kubernetes) and whole-word matching for short names like "go" and "sql".'],
+  ['ATS-friendly PDFs, rendered from HTML by headless Chrome.'],
+];
+/**
+ * The real scoring test (copy §2 "Visual"): match.test.ts:249–262 in the private resume-forge-backend, run Dec 9 (vitest
+ * 3.2.7, read-only clone). The source lines as written, the fixture (sampleResume) left out; the values computeMatch
+ * printed for this input; vitest's own pass line.
+ */
+const rfTest: ProjectTest = {
+  source: 'resume-forge-backend · match.test.ts',
+  code: [
+    "it('should calculate weighted overall score correctly', () => {",
+    '  const jdWeightTest: JDParsedType = {',
+    '    ...sampleJobDescription,',
+    "    mustHave: ['JavaScript'], // 1 skill that matches (100% score)",
+    "    niceToHave: ['Rust', 'Go'], // 2 skills that don't match (0% score)",
+    '  }',
+    '  const result = computeMatch(sampleResume, jdWeightTest)',
+    '  // Expected: 100 * 0.7 + 0 * 0.3 = 70',
+    '  expect(result.overallScore).toBe(70)',
+    '  expect(result.mustHaveScore).toBe(100)',
+    '  expect(result.niceToHaveScore).toBe(0)',
+    '})',
+  ],
+  printed: '{"overallScore":70,"mustHaveScore":100,"niceToHaveScore":0}',
+  values: [
+    { label: 'overall', value: '70' },
+    { label: 'must', value: '100' },
+    { label: 'nice', value: '0' },
+  ],
+  pass: ['✓ … should calculate weighted overall score correctly', '1 passed'],
+};
 
 export const projects: ProjectDetail[] = [
   {
@@ -183,6 +224,8 @@ export const projects: ProjectDetail[] = [
         h: 315,
         alt: 'A real /crewmate:ask run: Codex streams each tool step and ends done in 15 s',
       },
+      // U111a: the README's critique recording replayed at its real pace, its four end states and the fixture's denied tool.
+      { kind: 'scene', scene: 'crew-run', illustrative: false, caption: CREW_RUN_CAP },
       {
         kind: 'img',
         src: '/media/crewmate-architecture.webp',
@@ -328,32 +371,39 @@ export const projects: ProjectDetail[] = [
     title: 'Resume Forge',
     tier: 'B',
     hue: 'pink',
-    one: 'Reads a job description, shows what a resume is missing, and keeps every version you try.',
+    one: rfOne,
     stack: 'Next.js · Fastify · Postgres · Redis',
     status: 'In progress',
-    how: [
-      ['Job-description parsing and skill gaps'],
-      ['Git-like versioning with rollback and compare'],
-      ['Kanban job tracker and ATS-friendly PDF export'],
-    ],
-    sum: 'Reads a job description, shows what a resume is missing, and keeps every version you try.',
+    how: rfHow,
+    sum: rfOne,
     pills: [{ text: 'Personal project', filled: true }, { text: 'In progress' }],
     link: null,
     slides: [],
-    figs: [],
+    // Update 8 copy §2: the real scoring test is the visual (`rfTest`, Detail), shown as text.
+    test: rfTest,
+    figs: [
+      { value: '70 / 30', label: 'the must-have / nice-to-have weighting' },
+      { value: '79', label: 'test files in the backend' },
+    ],
     deep: [
       {
         title: 'What it does',
         body: [
           {
-            kind: 'bullets',
-            items: [
-              ['Parses a job description and shows the skill gaps'],
-              ['Git-like versions of a resume, with rollback and compare'],
-              ['A kanban tracker for applications'],
-              ['ATS-friendly PDF export'],
+            kind: 'prose',
+            text: [
+              'I paste a job description and a model pulls out the must-haves and nice-to-haves. Plain code, not the model, scores the resume against them, then the model proposes edits that I approve or reject per bullet. Every saved version can be compared and restored.',
             ],
           },
+          // Owner ruling (Dec 8–9): the kanban tracker line stays as it was.
+          { kind: 'bullets', items: [['A kanban tracker for applications']] },
+        ],
+      },
+      {
+        title: 'How it works',
+        body: [
+          { kind: 'bullets', items: rfHow },
+          { kind: 'prose', text: ["The model never writes the score, and it isn't allowed to invent experience."] },
         ],
       },
       { title: 'Stack', body: [{ kind: 'bullets', items: [['Next.js'], ['Fastify'], ['Postgres'], ['Redis']] }] },
@@ -366,6 +416,79 @@ export function projectBySlug(slug: ProjectSlug): ProjectDetail {
   if (!p) throw new Error(`no project ${slug}`);
   return p;
 }
+
+/**
+ * The crew-run scene's data (U111a): crewmate's public README recording of a real `/crewmate:critique` run
+ * (`assets/readme/recordings/critique-brief.json`, recorded on 2026-11-01), each line at its own milliseconds from launch.
+ * Home-folder paths are cut to the repo file and the shell command to its own words; nothing else is changed. Then the four
+ * end states (README "Honest endings", names only) and the real denied tool from the public fixture
+ * `tests/fixtures/agy2.ndjson`, as `watch` prints it. update8-copy-proposal §3.
+ */
+export const crewRunScene = {
+  command: '/crewmate:critique',
+  lanes: [
+    {
+      name: 'codex',
+      done: 33079,
+      errors: 'tool errors: 1',
+      fails: [10466],
+      lines: [
+        { t: 33, text: '● started' },
+        { t: 10466, text: '✗ shell nl -ba calc.js; rg --files …', bad: true },
+        { t: 30252, text: '… 2 tool steps so far (30s)' },
+        { t: 33079, text: '■ done in 33s; 45784 in / 763 out tokens' },
+      ],
+    },
+    {
+      name: 'gemini',
+      done: 75413,
+      errors: 'tool errors: 2',
+      fails: [21666, 25053],
+      lines: [
+        { t: 35, text: '● started' },
+        { t: 21666, text: '✗ read_file package.json', bad: true },
+        { t: 25053, text: '✗ read_file README.md', bad: true },
+        { t: 30255, text: '… 3 tool steps so far (30s)' },
+        { t: 60262, text: '… still running (60s)' },
+        { t: 75413, text: '■ done in 75s; 35110 in / 7169 out tokens' },
+      ],
+    },
+  ],
+  /** README mermaid: the runners write events.ndjson; watch --brief (Monitor) streams it to Claude Code. */
+  flow: ['events.ndjson', 'watch --brief', 'Claude Code'],
+  ends: 'ends done · failed · timeout · canceled',
+  /** After the run: the fixture is its own job, not timed against this one. */
+  deny: [
+    { t: 76500, text: 'read-only agy job: ✗ run_command ls -la' },
+    { t: 77300, text: 'permission check failed: user denied' },
+    { t: 78100, text: 'denied: RunCommand' },
+  ],
+};
+
+/**
+ * The spark scene's data (U111b): one real batch of the repo's seeded demo (`data_generator.py --small`, day 2026-04-01),
+ * the whole 10-day run and the test suite (update8-copy-proposal §3, verbatim numbers). The quarantine reasons are derived
+ * (re-checked against the ingest rules; the pipeline doesn't record them), so they read "why".
+ */
+export const sparkRunScene = {
+  steps: ['ingest', 'validate', 'merge', 'check'],
+  batchLabel: 'one batch · 2026-04-01 · seeded demo',
+  batch: [
+    { n: '1,001', text: 'rows in', kind: 'ink' },
+    { n: '4', text: 'quarantined', kind: 'bad' },
+    { n: '', text: 'why: null amount 3 · negative amount 1', kind: 'why' },
+    { n: '1', text: 'duplicate dropped', kind: 'dup' },
+    { n: '996', text: 'written', kind: 'ink' },
+  ],
+  check: 'reconciled to the cent (24,367,723.47)',
+  run: [
+    ['whole 10-day run', 'SCD2'],
+    ['9,961 clean', '500 current'],
+    ['49 quarantined', '25 historical'],
+    ['10 duplicates removed', 'pytest'],
+    ['10/10 days reconciled', '26 passed'],
+  ],
+};
 
 /** The handoff scene's real demo data (§7.9). */
 export const handoffScene = {

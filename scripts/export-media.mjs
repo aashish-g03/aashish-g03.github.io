@@ -11,7 +11,12 @@ const SRC = 'docs/superpowers/mockup-v3/media';
 const OUT = 'public/media';
 
 const IMAGES = [
-  'handoff-route-16x10.webp',
+  // U108 (Dec 9): the Handoff demo's result, uncut. Captured from the live demo's own recorded answer (2026-10-18), its
+  // result card reflowed by the browser at a narrower width instead of cropping the 1192 px screenshot: the list at a
+  // 392 px viewport (from "Route to @connor4312" to the @hediet row), the 16:10 one at 640 px (to the @mrleemurray row,
+  // padded to exactly 16:10 with its own ground colour). Every % and issue number shows; rows render ~16 px.
+  'handoff-route-list.png',
+  'handoff-route-16x10.png',
   'handoff-route.jpg',
   'handoff-video-16x10.webp',
   'handoff-cover.webp',
@@ -33,14 +38,11 @@ const THUMB_W = 240;
 const GIFS = ['crewmate-critique-brief', 'crewmate-ask'];
 const COPY = ['plate-sand-fine.png']; // the composer's grain tile: kept as PNG (multiply blend, 64 px)
 /**
- * Crops of a source screenshot, exported at the source's own pixels as the 1× and @2x pair (U73 k): Home's handoff panel
- * shows the demo's result, "Route to @connor4312" and "@connor4312 leads by 0.79", above the five candidate rows
- * (owner, Dec 6, batch F F7 option b, "norm636"): x 18 to 654, y 126 to 1002, whole from the heading's first letter to its
- * last; the rows' text renders 11.4 px at 360 and 12.6 at 390 (the owner's exception to the 12 px floor), the result
- * line 13.3 and 14.6. [x, y, width, height] in source pixels.
+ * Crops of a source picture, exported at the source's own pixels as the 1× and @2x pair (U73 k). [x, y, width, height]
+ * in source pixels. (Home's handoff panel crop of the demo screenshot, "norm636", was replaced in U108 by the uncut
+ * capture in IMAGES.)
  */
 const CROPS = [
-  { src: 'handoff-route.jpg', out: 'handoff-route-list', rect: [18, 126, 636, 876] },
   // The football award's phone thumbnail (A2b, uiux; F1, coord, batch D): the final's words, from the original photo, so
   // its cover fit keeps "Leena United", "AISensy United", "1 0" and "FULL TIME" whole (only the crests are clipped). It
   // starts just under the monitor's black bezel (the crowd's top row), so none of the bezel shows. One size (batch D,

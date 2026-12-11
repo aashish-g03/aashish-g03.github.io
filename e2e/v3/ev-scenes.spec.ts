@@ -1,18 +1,22 @@
 import { test, expect } from './fixtures';
 import { engineOn } from './lib';
-import { MEDIA_AT, media, moves } from './media';
+import { MEDIA_AT, media, moves, toTop } from './media';
 import { MOCKUP_SCENE_IDS } from '@/content/ids';
 
 /**
- * The scene runtimes (§7.9, Task 44a): each of the six moving scenes animates the server-rendered skeleton by attributes only
- * (its node count never changes); a strip's slide off screen rests on its first frame (U88).
+ * The scene runtimes (§7.9, Task 44a): each of the moving scenes animates the server-rendered skeleton by attributes only
+ * (its node count never changes); a deck card off the top rests on its first frame (U88).
  */
 for (const id of MOCKUP_SCENE_IDS) {
   test(`${id}: the scene animates when in view and its node count never changes @d1440`, async ({ page }) => {
     await page.goto(MEDIA_AT[id]);
     await engineOn(page);
     const host = media(page, id);
+    // A deck's card is met on top (a card behind is inert, its face blank and its drawing hidden).
+    await toTop(page, page.locator(`.scn[data-testid=scene-${id}], [data-gif-id=${id}]`).first());
     await host.scrollIntoViewIfNeeded();
+    // crewmate's replay is the detail strip's third slide, beside the ask GIF: it moves once it has the focus (§7.9).
+    if (id === 'crew-run') await host.hover({ position: { x: 12, y: 12 } });
     const count = () => host.evaluate((el) => el.querySelectorAll('*').length);
     const n0 = await count();
     // The node count is sampled every frame while it plays, not only at both ends.
@@ -31,31 +35,25 @@ for (const id of MOCKUP_SCENE_IDS) {
   });
 }
 
-test('a strip slide off screen rests on its first frame and plays from it when back (U88) @d1440', async ({ page }) => {
+test('a deck card off the top rests on its first frame and plays from it when back (U88) @d1440', async ({ page }) => {
   // Read from the drawing's own attributes (exact, so the full run's load can't blur it): the runtime writes only in a
-  // frame, so markup read in the same task as a scroll is the frame the scene left or came back on.
+  // frame, so markup read in the same task as a key's move is the frame the scene left or came back on.
   await page.goto(MEDIA_AT.streaming);
   await engineOn(page);
   const host = media(page, 'streaming');
-  const strip = page.locator('article#streaming .exp-media');
+  const strip = page.locator('article#streaming .exp-strip');
   await expect(host).toBeVisible();
   expect(await moves(host), 'it plays first').toBe(true);
-  const markup = () => host.evaluate((el) => [...el.querySelectorAll('svg')].map((s) => s.outerHTML).join(''));
-  // Straight off screen: the reading frame's media strip scrolls to its next slide (the page itself doesn't scroll at 1440).
-  await strip.evaluate((el) => el.scrollTo({ left: el.scrollWidth, behavior: 'instant' }));
-  // Held once an IntersectionObserver has seen it leave (the controller's own observer reports in the same batch) and two
-  // frames have run (its hold is written in the next frame). A markup that merely stopped changing could be a still
-  // stretch of the loop (the dot gone, 5.0–6.0 s), which made this flaky.
-  await host.evaluate(
-    (el) =>
+  // The element itself, not the locator (which finds only a visible one: the card gone by is hidden).
+  const el0 = (await host.elementHandle())!;
+  const markup = () => el0.evaluate((el) => [...el.querySelectorAll('svg')].map((s) => s.outerHTML).join(''));
+  // Off the top (the deck's next card comes forward; this one goes by, inert): held once the controller's rescan for the
+  // card's inert and two more frames have run (its hold is written in the next frame).
+  await strip.evaluate(
+    (box) =>
       new Promise<void>((resolve) => {
-        const io = new IntersectionObserver((es) => {
-          if (es.some((e) => !e.isIntersecting)) {
-            io.disconnect();
-            requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-          }
-        });
-        io.observe(el);
+        box.querySelector<HTMLElement>('[data-testid=strip-next]')!.click();
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
       }),
   );
   const left = await markup();
@@ -69,9 +67,9 @@ test('a strip slide off screen rests on its first frame and plays from it when b
   await page.evaluate(() => new Promise((r) => setTimeout(r, 2000)));
   expect(await markup(), 'still off screen').toBe(left);
   // …and back, it plays from that first frame.
-  const back = await strip.evaluate((el) => {
-    el.scrollTo({ left: 0, behavior: 'instant' });
-    return [...el.querySelectorAll('.scn[data-testid=scene-streaming] svg')].map((s) => s.outerHTML).join('');
+  const back = await strip.evaluate((box) => {
+    box.querySelector<HTMLElement>('[data-testid=strip-prev]')!.click();
+    return [...box.querySelectorAll('.scn[data-testid=scene-streaming] svg')].map((s) => s.outerHTML).join('');
   });
   expect(back, 'back from its first frame').toBe(ssr);
   expect(await moves(host), 'and plays on').toBe(true);

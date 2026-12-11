@@ -1,12 +1,11 @@
 // One-off, like make-og.mjs: render the per-page share images (SEO T12) from a local build (npm run build && npm run serve, :4173):
 //   npm run og:pages [-- http://localhost:4173]
-// Writes public/og/handoff-graph.jpg, crewmate.jpg and experience.jpg (1200×630, JPEG q85), which are committed: the deploy
+// Writes public/og/handoff-graph.jpg, crewmate.jpg, experience.jpg, spark-lakehouse-etl.jpg and resume-forge.jpg (1200×630, JPEG q85), which are committed: the deploy
 // build (build:all) never runs a browser. Handoff Graph's card is Home's "18.4% → 74.3%" figure (owner's pick, Dec 9).
 // Re-run it after a card face, a project title or the Experience page's first still changes, then rebuild.
 //
-// spark-lakehouse-etl and resume-forge are skipped (owner, Dec 9): their visuals are being replaced, so their pages share
-// og.jpg for now. Once the new visuals land, add them to PAGES below, re-run `npm run og:pages`, and pass
-// pageOgImage(...) for them in src/app/projects/[slug]/page.tsx (OWN_OG in e2e/v3/r01-seo.spec.ts follows the files).
+// spark-lakehouse-etl and resume-forge joined in update 8, once their new visuals (the real seeded run; the real scoring run)
+// landed (queue item 9).
 //
 // No new content: each image is one area of the page's own visual (a project's board card face, untilted; Experience's
 // first still; for the candidate, Home's "18.4% → 74.3%" figure), the site's mark (the sidebar's), and the page's existing
@@ -31,6 +30,10 @@ const PAGES = [
   { file: 'crewmate', slug: 'crewmate', src: '/projects/', sel: '[data-slug="crewmate"] .face', crop: [0, 0.7, 1, 0.945] },
   // Forge's first two keys: the A2A layer and the MCP tools.
   { file: 'experience', src: '/experience/', sel: ['.exp-slide', '.scn > svg:visible'], crop: [0.045, 0.14, 0.655, 0.556] },
+  // spark-lakehouse-etl (update 8): its board card face, the seeded run's real numbers (U111b).
+  { file: 'spark-lakehouse-etl', slug: 'spark-lakehouse-etl', src: '/projects/', sel: '[data-slug="spark-lakehouse-etl"] .face', crop: [0, 0, 1, 1] },
+  // resume-forge (update 8): its board card face, the real scoring run, overall 70 · must 100 · nice 0 (B7).
+  { file: 'resume-forge', slug: 'resume-forge', src: '/projects/', sel: '[data-slug="resume-forge"] .face', crop: [0, 0, 1, 1] },
   // Handoff Graph (owner's pick, Dec 9): Home's figure, right first time, 18.4% → 74.3%.
   { file: 'handoff-graph', slug: 'handoff-graph', src: '/', noJs: true, sel: '[data-testid="panel-handoff"] .cmp', crop: [0, 0, 1, 1], bare: true },
 ];

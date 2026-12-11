@@ -121,12 +121,11 @@ test('a tap moves the focus @t390', async ({ page }) => {
 });
 
 test('a GIF gaining focus plays its trimmed copy; losing it shows the last frame @d1440', async ({ page }) => {
-  // The crewmate detail's strip shows both GIFs side by side.
+  // The crewmate detail's deck (owner, Dec 10): its top card's GIF has the focus; › brings the other one up.
   await page.goto('/projects/crewmate/');
   await engineOn(page);
   const critique = page.locator('[data-gif-id=crewmate-critique] img:not(.gplay)');
   const ask = page.locator('[data-gif-id=crewmate-ask] img:not(.gplay)');
-  await expect(ask).toBeVisible();
   // What the slide paints: the trimmed copy over its still while in focus (the detail's own controller, DetailMedia.tsx),
   // else the still (its file may come from a <picture> source at this width).
   const painted = (l: typeof ask) =>
@@ -134,12 +133,13 @@ test('a GIF gaining focus plays its trimmed copy; losing it shows the last frame
       const play = el.parentElement!.querySelector<HTMLImageElement>('img.gplay[data-shown]');
       return (play ?? (el as HTMLImageElement)).currentSrc;
     });
-  await page.locator('[data-gif-id=crewmate-ask]').hover();
-  await expect.poll(() => painted(ask)).toMatch(/-trim\.gif$/);
-  await expect.poll(() => painted(critique)).toMatch(/-last\.webp$/);
   await page.locator('[data-gif-id=crewmate-critique]').hover();
   await expect.poll(() => painted(critique)).toMatch(/-trim\.gif$/);
   await expect.poll(() => painted(ask)).toMatch(/-last\.webp$/);
+  await page.getByTestId('detail').first().getByTestId('strip-next').click();
+  await page.locator('[data-gif-id=crewmate-ask]').hover();
+  await expect.poll(() => painted(ask)).toMatch(/-trim\.gif$/);
+  await expect.poll(() => painted(critique)).toMatch(/-last\.webp$/);
   // The GIF faded in over its still: fully shown once loaded.
-  await expect.poll(() => page.locator('[data-gif-id=crewmate-critique] img.gplay').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  await expect.poll(() => page.locator('[data-gif-id=crewmate-ask] img.gplay').evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
 });

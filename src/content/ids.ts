@@ -14,7 +14,7 @@ export const SLUGS = ['handoff-graph', 'crewmate', 'spark-lakehouse-etl', 'resum
 export const EXP_IDS = ['forge', 'streaming', 'voice', 'evals', 'matching', 'backend', 'debugging', 'forms', 'digisigns'] as const;
 
 /** The mockup's scenes (`scene-svg.ts`): the ones that move (the scene runtimes, `src/lib/scenes`). */
-export const MOCKUP_SCENE_IDS = ['handoff', 'spark', 'streaming', 'voice', 'evals', 'matching'] as const;
+export const MOCKUP_SCENE_IDS = ['handoff', 'spark', 'streaming', 'voice', 'evals', 'matching', 'backend', 'crew-run'] as const;
 
 /** The site's own Experience stills (Task 44d, `own-svg.ts`): drawn at their designed scale, replacing the Leena docs crops. */
 export const OWN_SCENE_IDS = ['forge-plate', 'forge-gate', 'forge-code', 'stream-stop', 'voice-recover', 'evals-runs', 'forms-build'] as const;

@@ -37,7 +37,9 @@ test('ask_portfolio answers as the ask bar does, deflects to email, and touches 
     .toContain('ask_portfolio');
   const field = await page.getByTestId('ask-field').inputValue();
 
-  const safe = await run(page, `tell me about crewmate ${SENTINEL}`);
+  // No sentinel here: the closed-world rule (owner, Dec 10) hands any word the site never uses to the human.
+  const SAFE_Q = 'tell me about crewmate';
+  const safe = await run(page, SAFE_Q);
   // The template's long answer (its first child's text; the engine adds "you asked" and the first sentence around it).
   const body = await page.evaluate(() => [...document.querySelector<HTMLTemplateElement>('template[data-answer="crewmate"]')!.content.querySelectorAll('p')].map((p) => p.textContent!.replace(/\s+/g, ' ').trim()).sort((a, b) => b.length - a.length)[0]);
   expect(body.length).toBeGreaterThan(80);
@@ -50,5 +52,7 @@ test('ask_portfolio answers as the ask bar does, deflects to email, and touches 
 
   expect(await page.getByTestId('ask-field').inputValue()).toBe(field);
   expect(mail).toEqual([]);
-  expect(JSON.stringify(await page.evaluate(() => (window as unknown as { __ga: unknown[] }).__ga))).not.toContain(SENTINEL);
+  const ga = JSON.stringify(await page.evaluate(() => (window as unknown as { __ga: unknown[] }).__ga));
+  expect(ga).not.toContain(SENTINEL);
+  expect(ga).not.toContain(SAFE_Q);
 });

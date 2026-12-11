@@ -2,44 +2,16 @@ import { experience, expRows } from '@/content/experience';
 import { site } from '@/content/site';
 import type { ExperienceItem } from '@/content/types';
 import { Deep } from '../projects/Deep';
-import { Slide } from '../projects/Slide';
-import { isOwnScene, OwnScene } from '../scenes/OwnScene';
 import { Letters } from '../text/Letters';
 import { Rich } from '../text/Rich';
-import { StripKeys } from '../media/StripKeys';
-
-/** The slide's measured width: vw − 64 px up to bp-drawer, then vw − 708 px beside the list. */
-const SLIDE_SIZES = '(max-width: 860px) calc(100vw - 64px), calc(100vw - 708px)';
+import { ExpStrip } from './ExpStrip';
+import { WorkedOn } from './WorkedOn';
 
 /** One Experience detail (§7.14 "The reading frame"; §8.6): every part in order, empty ones omitted. */
 export function ExpArticle({ x }: { x: ExperienceItem }) {
   const k = experience.indexOf(x) + 1;
-  const n = x.slides.length;
-  const media = (
-    <div className="exp-media" suppressHydrationWarning {...(n > 1 ? { tabIndex: 0, role: 'group', 'aria-label': `${x.title}: media` } : {})}>
-      {x.slides.map((s, i) => (
-        <div className="exp-slide" key={i} suppressHydrationWarning>
-          {/* The first article's first slide is /experience/'s LCP image (§3.2); every other slide waits for load. */}
-          {s.kind === 'scene' && isOwnScene(s.scene) ? (
-            <OwnScene id={s.scene} />
-          ) : (
-            <Slide m={s} load={k === 1 && i === 0 ? 'lcp' : 'deferred'} sizes={SLIDE_SIZES} />
-          )}
-          {s.cap ? (
-            <p className="exp-cap">
-              {typeof s.cap === 'string' ? (
-                s.cap
-              ) : (
-                <a href={s.cap.href} target="_blank" rel="noopener">
-                  {s.cap.text} ↗
-                </a>
-              )}
-            </p>
-          ) : null}
-        </div>
-      ))}
-    </div>
-  );
+  // A figure the "What I worked on" list carries on its row is not repeated as a tile.
+  const figs = (x.figs ?? []).filter((_, i) => !x.worked?.some((w) => w.fig === i));
   return (
     <article
       id={x.id}
@@ -66,27 +38,13 @@ export function ExpArticle({ x }: { x: ExperienceItem }) {
         <Letters text={x.title} />
       </h2>
       <p className="exp-rl">{x.roleLine}</p>
-      {n > 1 ? (
-        // Strip A (owner, research 2 A): one whole slide; behind it a blank card edge per slide still to come (two at
-        // most, `data-left`); the counter and keys at the caption row's end. Rendered at slide 1, as the reading frame
-        // leaves it on landing; deck and keys show only with JS (the reading frame drives them).
-        <div className="exp-strip" data-left={Math.min(2, n - 1)} suppressHydrationWarning>
-          <span className="exp-deck" aria-hidden="true">
-            <i />
-            <i />
-          </span>
-          {media}
-          <StripKeys n={n} />
-        </div>
-      ) : n ? (
-        media
-      ) : null}
+      <ExpStrip title={x.title} slides={x.slides} lcp={k === 1} />
       <p className="exp-sum">
         <Rich text={x.body} />
       </p>
-      {x.figs?.length ? (
+      {figs.length ? (
         <dl className="exp-figs">
-          {x.figs.map((f) => (
+          {figs.map((f) => (
             <div key={f.value} data-tile="">
               <dt data-tile-value="">{f.value}</dt>
               <dd data-tile-label="">{f.label}</dd>
@@ -104,22 +62,8 @@ export function ExpArticle({ x }: { x: ExperienceItem }) {
         </div>
       ) : null}
       <div className="exp-deep">
-        {x.mine?.length ? (
-          <section>
-            <h3>What was mine</h3>
-            <table className="dp-tab">
-              <tbody>
-                {x.mine.map((m) => (
-                  <tr key={m.what}>
-                    <td>{m.what}</td>
-                    <td>{m.who}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        ) : null}
-        <Deep sections={x.deep} />
+        <WorkedOn x={x} h="h3" />
+        <Deep sections={x.deep.filter((d) => d.title !== x.workedFrom)} />
         {x.context?.map((c) => (
           <section key={c.title}>
             <h3>{c.title}</h3>
@@ -161,3 +105,4 @@ export function ExpArticle({ x }: { x: ExperienceItem }) {
     </article>
   );
 }
+

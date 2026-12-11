@@ -38,6 +38,29 @@ async function writeVocab() {
   }
 }
 
+// 1b. The common-English list (owner, Dec 10): scripts/lexicon-source.txt (written by scripts/lexicon-source.py, by hand)
+// packed by src/lib/router/lexicon-pack.ts into lexicon.json, which only the router chunk imports.
+async function writeLexicon() {
+  const r = await esbuild.build({
+    entryPoints: [path.join(root, 'src/lib/router/lexicon-pack.ts')],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    write: false,
+    tsconfig: path.join(root, 'tsconfig.json'),
+    logLevel: 'warning',
+  });
+  const { packLexicon } = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
+  const source = fs.readFileSync(path.join(root, 'scripts/lexicon-source.txt'), 'utf8').split('\n').filter(Boolean);
+  const file = path.join(root, 'src/lib/router/lexicon.json');
+  const next = JSON.stringify({ words: packLexicon(source) }) + '\n';
+  const prev = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+  if (next !== prev) {
+    fs.writeFileSync(file, next);
+    console.log('[build-engine] src/lib/router/lexicon.json regenerated (commit it)');
+  }
+}
+
 // 2. The bundle.
 const ENTRIES = {
   engine: 'src/engine/main.ts',
@@ -148,4 +171,5 @@ function check(meta) {
 }
 
 await writeVocab();
+await writeLexicon();
 check(await bundle());

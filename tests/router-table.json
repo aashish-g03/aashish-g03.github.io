@@ -203,7 +203,7 @@
    "q": "did you build the MCP tools on Forge?",
    "want": "experience/forge",
    "kind": "answered",
-   "first": "Yes: I built the agent-to-agent layer"
+   "first": "I worked on it, and built the MCP tools"
   },
   {
    "q": "how do codex and gemini run in the background",

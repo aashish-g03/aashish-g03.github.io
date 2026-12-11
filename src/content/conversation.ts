@@ -2,7 +2,7 @@ import { ART_SECTION } from './ids';
 import { roles, digiRows } from './experience';
 import { site } from './site';
 import type { ArtId, ConvItem, Panel, RichText, SectionId } from './types';
-import { CRITIQUE_CAP, ROUTE_CAP, SPARK_CAP, projectBySlug } from './work';
+import { CREW_RUN_CAP, CRITIQUE_CAP, ROUTE_CAP, SPARK_CAP, projectBySlug } from './work';
 import { posts } from './writing';
 
 // The Home script (CONVS.home, chat-mockup.html:900–957; §4.5) and the six panels (ART, :825–864; §7.8).
@@ -137,8 +137,8 @@ export const panels: Record<ArtId, Panel> = {
         kind: 'shot',
         media: {
           kind: 'img',
-          // U73 k, F7 (owner option b): the demo's result line over its candidate rows, cropped from the same screenshot
-          // (export-media CROPS). The alt says only what the crop shows.
+          // U73 k, F7 (owner option b): the demo's result line over its candidate rows; U108: uncut, captured from the live
+          // demo's recorded answer reflowed at a narrow width (export-media IMAGES). The alt says only what it shows.
           src: '/media/handoff-route-list.webp',
           alt: "The Handoff Graph demo routing to @connor4312, who leads by 0.79, and the candidate list: @connor4312, @pwang347 and @mrleemurray received 5, 4 and 4 of @aeschli's 151 issues, @aeschli kept 124 of 151, and @hediet received 11",
           dark: true,
@@ -162,18 +162,14 @@ export const panels: Record<ArtId, Panel> = {
       { kind: 'lede', text: crewmate.one },
       { kind: 'bullets', items: crewmate.how },
       {
-        kind: 'drawing',
-        slug: 'crewmate',
-        label:
-          '/crewmate:ask starts a background runner, which drives the codex or agy CLI; every step lands in events.ndjson, and watch --brief streams it back into the conversation',
-      },
-      {
         kind: 'gif',
         media: {
           ...(crewmate.slides[0] as Extract<Panel['body'][number], { kind: 'gif' }>['media']),
           caption: CRITIQUE_CAP,
         },
       },
+      // U111a: the five-box drawing became the README's critique run, replayed at its real pace, under the terminal.
+      { kind: 'scene', media: { kind: 'scene', scene: 'crew-run', illustrative: false, caption: CREW_RUN_CAP } },
     ],
   },
   spark: {
@@ -216,7 +212,7 @@ export const panels: Record<ArtId, Panel> = {
     tier: 'A',
     card: {
       kicker: 'Leena AI',
-      line: 'Forge: the A2A layer and MCP tools were mine',
+      line: 'Forge: I worked on the A2A layer and built the MCP tools.',
       // Our own Forge plate, the picture /experience/ shows for the same work (U61, B8; was Leena's launch still).
       media: { kind: 'scene', scene: 'forge-plate', illustrative: false },
     },
@@ -224,8 +220,22 @@ export const panels: Record<ArtId, Panel> = {
     body: [
       // repetition.md: no caption or kicker on Home; the plate and the lede say it once (/experience/ keeps the caption).
       { kind: 'scene', media: { kind: 'scene', scene: 'forge-plate', illustrative: false } },
-      { kind: 'lede', text: "I built the agent-to-agent layer and the MCP tools and connections behind Forge, Leena's platform for shipping AI agents." },
+      // U110: under the plate, /experience/'s other two Forge slides as a strip (read from experience.ts).
+      { kind: 'expStrip', exp: 'forge', from: 1 },
+      { kind: 'lede', text: "I worked on the agent-to-agent layer and built the MCP tools and connections behind Forge, Leena's platform for shipping AI agents." },
+      // Update 8 copy §1 (owner-approved, verbatim).
+      {
+        kind: 'bullets',
+        items: [
+          ["Outside agents can use Leena's agent orchestrator, each limited to what it's allowed to touch."],
+          ['SAP Joule, Microsoft Copilot Studio, IBM watsonx Orchestrate or any MCP or A2A client can call an AI Colleague as a sub-agent.'],
+          ['Three MCP tools, ', { code: 'send_message' }, ', ', { code: 'request_details' }, ' and ', { code: 'cancel' }, ', on A2A 1.0.'],
+          ['One OAuth 2.0 app serves both, and every interaction is tied to a specific end user.'],
+        ],
+      },
       { kind: 'links', links: [{ text: 'Forge on the Experience page ›', href: '/experience/#forge' }] },
+      // U110: /experience/'s "What I worked on", stack line and the two approved links (read from experience.ts).
+      { kind: 'expFacts', exp: 'forge', links: ['MCP & A2A server', 'Forge MCP in Claude Code'] },
     ],
   },
   worklog: {

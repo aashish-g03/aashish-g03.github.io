@@ -6,8 +6,9 @@ import { decode } from './pixels';
 export type MediaId = (typeof PAUSE_IDS)[number];
 
 /**
- * Where a reader meets each moving item with its pause control. Home's panels hold spark, the work log's three tiles and the
- * crewmate GIF; handoff and matching live only on their detail and reading-frame slides; crewmate-ask only on its detail.
+ * Where a reader meets each moving item with its pause control. Home's panels hold spark, the work log's three tiles, the
+ * crewmate GIF and its replay (crew-run, also the detail's third slide); handoff, matching and backend live only on their detail
+ * and reading-frame slides; crewmate-ask only on its detail.
  */
 export const MEDIA_AT: Record<MediaId, string> = {
   handoff: '/projects/handoff-graph/',
@@ -16,6 +17,8 @@ export const MEDIA_AT: Record<MediaId, string> = {
   voice: '/experience/#voice',
   evals: '/experience/#evals',
   matching: '/experience/#matching',
+  backend: '/experience/#backend',
+  'crew-run': '/projects/crewmate/',
   'crewmate-critique': '/projects/crewmate/',
   'crewmate-ask': '/projects/crewmate/',
 };
@@ -68,4 +71,17 @@ export async function still(l: Locator, ms = 1000): Promise<boolean> {
   const end = Date.now() + ms;
   while (Date.now() < end) if (diffShare(first, await shot(l)) > 0) return false;
   return true;
+}
+
+/**
+ * A media deck's card (owner, Dec 10: the Experience and project decks) brought to the top: the deck's keys until the card
+ * that holds `l` is on top (data-d 0). A card behind is inert and its face blank, so a reader meets it only there.
+ */
+export async function toTop(page: Page, l: Locator) {
+  for (let i = 0; i < 8; i++) {
+    const d = await l.evaluate((el) => el.closest('.exp-slide')?.getAttribute('data-d') ?? '0');
+    if (d === '0') return;
+    await l.evaluate((el, dir) => el.closest('.exp-strip')?.querySelector<HTMLElement>(`[data-testid=${dir}]`)?.click(), d === '-1' ? 'strip-prev' : 'strip-next');
+    await page.waitForTimeout(450);
+  }
 }

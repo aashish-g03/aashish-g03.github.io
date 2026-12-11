@@ -57,6 +57,11 @@ export function restoreReadableState(doc: Document = document): void {
     (el.getAttribute('data-eng-attrs') || '').split(' ').forEach((n) => n && el.removeAttribute(n));
     el.removeAttribute('data-eng-attrs');
   });
+  // A control's own tabindex, kept while the engine held it out of the Tab order (engine/dom.ts tabOut).
+  doc.querySelectorAll('[data-tab0]').forEach((el) => {
+    el.setAttribute('tabindex', el.getAttribute('data-tab0') || '0');
+    el.removeAttribute('data-tab0');
+  });
   doc.querySelectorAll('[data-eng-style]').forEach((el) => {
     const style = (el as HTMLElement).style;
     (el.getAttribute('data-eng-style') || '').split(' ').forEach((p) => p && style.removeProperty(p));

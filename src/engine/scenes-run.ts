@@ -243,12 +243,12 @@ export function run(doc: Document, deps: RunDeps): () => void {
   };
   /**
    * Not eligible: a scene holds where it is (it resumes there); a GIF shows its still. A slide of a media strip out of view
-   * rests on its finished frame instead, where its loop starts (U88, strip A): it plays from there the next time it is in
-   * view. A paused one still holds its frame (§7.9).
+   * (or a card of an Experience deck that is not on top: inert, its face blank) rests on its finished frame instead, where
+   * its loop starts (U88): it plays from there the next time it is in view. A paused one still holds its frame (§7.9).
    */
   const hold = (it: Item) => {
     if (it.st !== 'on') return;
-    if (!it.img && !it.seen && it.el.closest(STRIPS)) {
+    if (!it.img && (!it.seen || it.el.closest('.exp-slide[inert]')) && it.el.closest(STRIPS)) {
       setOn(it, false);
       return;
     }
@@ -399,9 +399,10 @@ export function run(doc: Document, deps: RunDeps): () => void {
   }
   const unregister = deps.register({ name: 'scenes', read, write });
 
-  // React adds scenes later (a takeover, an answer) and panels open by attribute: a rescan at the next frame.
+  // React adds scenes later (a takeover, an answer), panels open by attribute and a deck's cards turn inert as they leave
+  // the top: a rescan at the next frame.
   const mo = new MutationObserver(() => want(true));
-  mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-p', 'data-layer'] });
+  mo.observe(doc.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-p', 'data-layer', 'inert'] });
   const ctl = new AbortController();
   addEventListener('resize', () => want(true), { passive: true, signal: ctl.signal });
   // Hover (a mouse) or a tap moves the focus to the item under it; a mouse leaving it gives the focus back to the centre.

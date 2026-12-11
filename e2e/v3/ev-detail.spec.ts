@@ -2,7 +2,6 @@ import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { touch, touchGesture } from './lib';
 import { moves, still } from './media';
-import { capture, decode } from './pixels';
 import { atBoard, card, expectOpen, layer, row } from './scenarios/board';
 
 /**
@@ -40,9 +39,20 @@ for (const tag of ['@d1440', '@d1024', '@t390'])
       await page.goto(`/projects/${slug}/`);
       await page.waitForSelector('html[data-hydrated="1"]');
       const d = page.getByTestId('detail');
+      if (slug === 'resume-forge') {
+        // U112 / U111d: its media is the real scoring test as text, a box sized by its lines (no 16:10 slide).
+        const t = await d.evaluate((el) => {
+          const f = el.querySelector<HTMLElement>('.dsc-sbox > .dtest');
+          return f ? { h: f.getBoundingClientRect().height, text: f.innerText } : null;
+        });
+        expect(t, `${slug}: the test's box`).not.toBeNull();
+        expect(t!.text, `${slug}: real text`).toContain('computeMatch(sampleResume, jdWeightTest)');
+        expect(t!.h, `${slug}: tall`).toBeGreaterThan(120);
+        continue;
+      }
       const box = await d.evaluate((el) => {
-        const strip = el.querySelector('.dsc-strip');
-        const s = strip?.querySelector('.dsl');
+        const strip = el.querySelector('.dsc-sbox > .exp-strip > .exp-media, .dsc-strip');
+        const s = strip?.querySelector('.exp-slide[data-d="0"] .dsl, .dsl');
         if (!strip || !s) return null;
         const r = s.getBoundingClientRect();
         // Painted: an image with pixels, an SVG drawing, or a scene.
@@ -67,8 +77,8 @@ test('a read: the media is in the layer\'s first frame, the title letter by lett
     w.__first = null;
     w.__mid = null;
     const look = (l: Element) => {
-      const strip = l.querySelector('.dsc-strip')!;
-      const img = strip.querySelector('img');
+      const strip = l.querySelector('.dsc-sbox > .exp-strip > .exp-media, .dsc-strip')!;
+      const img = strip.querySelector<HTMLImageElement>('.exp-slide[data-d="0"] img, img');
       const letters = [...l.querySelectorAll('.dsc-t .l')].map((x) => Number(getComputedStyle(x).opacity));
       return {
         strip: Number(getComputedStyle(strip).opacity),
@@ -117,8 +127,8 @@ test('a read: the media is in the layer\'s first frame, the title letter by lett
   const leaving = page.getByTestId('detail-leaving');
   await expect(leaving).toHaveCount(1);
   const kept = await leaving.evaluate((l) => {
-    const img = l.querySelector('.dsc-strip img') as HTMLImageElement | null;
-    return { same: !!(l as unknown as { __mark?: boolean }).__mark, img: !!img && img.complete && img.naturalWidth > 0, strip: Number(getComputedStyle(l.querySelector('.dsc-strip')!).opacity) };
+    const img = l.querySelector('.exp-slide[data-d="0"] img') as HTMLImageElement | null;
+    return { same: !!(l as unknown as { __mark?: boolean }).__mark, img: !!img && img.complete && img.naturalWidth > 0, strip: Number(getComputedStyle(l.querySelector('.dsc-sbox > .exp-strip > .exp-media')!).opacity) };
   });
   expect(kept, 'the closing layer').toEqual({ same: true, img: true, strip: 1 });
   await expect(leaving).toHaveCount(0, { timeout: 3000 });
@@ -188,76 +198,44 @@ test('the list: a read closes with a cross-fade, never in one frame @t390', asyn
   await expectExit(page);
 });
 
-// ---- the media strip (§7.13.4, §7.15) ----
+// ---- the media deck (§7.13.4; owner, Dec 10: the Experience deck, lib/strip/deck.ts, replacing strip A's scroller) ----
 
 type StripState = {
-  left: number;
-  top: number;
-  max: number;
-  fl: boolean;
-  fr: boolean;
-  wl: number;
-  wr: number;
-  cue: boolean;
-  scales: number[];
+  /** The cards' places, data-d, in order (0 on top). */
+  ds: string[];
   screen: number;
   count: string;
   keys: boolean[];
+  /** Cards behind the top one that show (blank edges). */
   cards: number;
-  bits: string[];
+  /** Anything around the deck that scrolls sideways. */
+  sideways: boolean;
 };
-/** The strip's scroll position, its fades, each slide's pinch, the screen's own scroll, and strip A's counter, keys
- * (aria-disabled), deck edges and any fragment of a slide not wholly in view. */
+/** The deck's places, the screen's own scroll, its counter, keys (aria-disabled) and edges. */
 const stripState = (page: Page, scope = '[data-testid=detail]') =>
   page.locator(scope).first().evaluate((d): StripState => {
-    const st = d.querySelector<HTMLElement>('.dsc-strip')!;
-    const vert = getComputedStyle(st).overflowY === 'auto';
-    const f = (s: string) => d.querySelector<HTMLElement>(s)!;
-    const scaleY = (el: Element) => new DOMMatrix(getComputedStyle(el).transform === 'none' ? undefined : getComputedStyle(el).transform).d;
+    const box = d.querySelector<HTMLElement>('.dsc-sbox > .exp-strip')!;
+    const cards = [...box.querySelectorAll<HTMLElement>('.exp-media > .exp-slide')];
+    let sideways = false;
+    for (let el: Element | null = box; el; el = el.parentElement) {
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 1) sideways = true;
+    }
     return {
-      left: st.scrollLeft,
-      top: st.scrollTop,
-      max: vert ? st.scrollHeight - st.clientHeight : st.scrollWidth - st.clientWidth,
-      fl: getComputedStyle(f('.dsc-fade.l')).opacity === '1' || f('.dsc-fade.l').hasAttribute('data-on'),
-      fr: f('.dsc-fade.r').hasAttribute('data-on'),
-      wl: parseFloat(f('.dsc-fade.l').style.getPropertyValue('--w')) || 0,
-      wr: parseFloat(f('.dsc-fade.r').style.getPropertyValue('--w')) || 0,
-      cue: !!d.querySelector('.dsc-drag'),
-      scales: [...st.querySelectorAll('.dsl')].map(scaleY),
-      screen: (d.closest('.dsc') as HTMLElement | null)?.scrollTop ?? d.scrollTop,
-      count: (d.querySelector<HTMLElement>('[data-testid=strip-count]')?.innerText ?? '').trim(),
-      keys: [...d.querySelectorAll('[data-testid=strip-prev], [data-testid=strip-next]')].map((k) => k.getAttribute('aria-disabled') === 'true'),
-      cards: [...d.querySelectorAll('.dsc-deck > i')].filter((i) => getComputedStyle(i).display !== 'none').length,
-      bits: (() => {
-        const r = st.getBoundingClientRect();
-        return [...st.querySelectorAll<HTMLElement>('.dsi')].flatMap((x, i) => {
-          const b = x.getBoundingClientRect();
-          const w = Math.min(b.right, r.right) - Math.max(b.left, r.left);
-          return w > 0.5 && w < b.width - 0.5 ? [`slide ${i + 1}: ${w.toFixed(1)} of ${b.width.toFixed(1)} px`] : [];
-        });
-      })(),
+      ds: cards.map((c) => c.dataset.d ?? ''),
+      screen: (d.closest('.dsc') as HTMLElement | null)?.scrollTop ?? (d as HTMLElement).scrollTop ?? scrollY,
+      count: (box.querySelector<HTMLElement>('[data-testid=strip-count]')?.innerText ?? '').trim(),
+      keys: [...box.querySelectorAll('[data-testid=strip-prev], [data-testid=strip-next]')].map((k) => k.getAttribute('aria-disabled') === 'true'),
+      cards: cards.filter((c) => ['1', '2'].includes(c.dataset.d ?? '') && getComputedStyle(c).visibility !== 'hidden').length,
+      sideways,
     };
   });
-const stripOf = (page: Page) => page.getByTestId('detail').first().locator('.dsc-strip');
+const stripOf = (page: Page) => page.getByTestId('detail').first().locator('.dsc-sbox > .exp-strip > .exp-media');
 
-/** A mouse drag across the strip by `dx`. */
-async function dragStrip(page: Page, dx: number) {
-  const b = (await stripOf(page).boundingBox())!;
-  const y = b.y + b.height / 2;
-  const x0 = b.x + b.width * 0.6;
-  await page.mouse.move(x0, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 12; i++) {
-    await page.mouse.move(x0 + (dx * i) / 12, y);
-    await page.waitForTimeout(16);
-  }
-  await page.mouse.up();
-}
-
-/** A finger swipe over the strip (CDP touch gesture at its centre), `dy` px up the screen, `dx` px to the left. */
+/** A finger swipe over the deck (CDP touch gesture at its centre), `dy` px up the screen, `dx` px to the left. */
 async function swipeStrip(page: Page, dy: number, dx = 0) {
   const b = (await stripOf(page).boundingBox())!;
-  await touchGesture(page, { x: Math.round(b.x + b.width / 2), y: Math.round(b.y + b.height / 2), dx, dy, speed: 800, fling: false });
+  await touchGesture(page, { x: Math.round(b.x + b.width * (dx ? 0.85 : 0.5)), y: Math.round(b.y + b.height / 2), dx, dy, speed: 800, fling: false });
 }
 
 async function wheelStrip(page: Page, dy: number, times = 1) {
@@ -269,7 +247,6 @@ async function wheelStrip(page: Page, dy: number, times = 1) {
   }
 }
 
-/** The horizontal strip: drag and wheel move it; fades only toward off-screen content, ≤ 48 px; the pinch never at an end. */
 /**
  * The read's liquid edge has revealed the whole layer: until then a press outside the edge lands on the board under it
  * (measured: a drag started 25–30 ms after the open hit the board's list row, the strip never moved).
@@ -284,132 +261,109 @@ const revealed = (page: Page) =>
     .toBe(0);
 
 /**
- * Strip A (owner, research 2 A; replaces the peek): two whole slides above bp-drawer and nothing of the rest, a deck of
- * blank edges behind the second, "1–2 / 4" and the keys; no "drag →" and no fade at rest. A mouse drag moves it (the
- * slides pinch while it moves) and it settles on a whole slide; a vertical wheel steps it a slide at a time and, at its
- * end, scrolls the screen; the keys step it and stop at an end.
+ * The deck in the poster layer: one whole card, two blank edges behind it, "1 / 5" and the keys; nothing scrolls sideways.
+ * A mouse drag past 40% takes the top card off; a vertical wheel gesture steps it a card and, at its end, scrolls the
+ * screen; the keys step it and stop at an end.
  */
 async function stripWorks(page: Page) {
   if (await page.getByTestId('detail-layer').count()) await revealed(page);
   const s0 = await stripState(page);
-  expect(s0.left, 'at the start').toBe(0);
-  expect(s0.cue, '"drag →" is gone').toBe(false);
-  expect(s0.fl || s0.fr, 'no fade at rest: nothing is clipped').toBe(false);
-  expect(s0.bits, 'no fragment of a slide').toEqual([]);
-  expect(s0.count).toBe('1–2 / 4');
+  expect(s0.ds, 'the first card on top').toEqual(['0', '1', '2', '3', '3']);
+  expect(s0.count).toBe('1 / 5');
   expect(s0.keys).toEqual([true, false]);
-  expect(s0.cards, 'two edges for the two slides to come').toBe(2);
-  expect(s0.scales[0], 'no pinch at the true start').toBeGreaterThan(0.999);
-  // Every slide fully in view at rest is unpinched (§7.15 "never over a slide fully in view"; rstrip I-1: the second of
-  // two in view sat at scaleY ≈ 0.98).
-  expect(await restPinch(page), 'no pinch on a slide fully in view at rest').toEqual([]);
-  // A mouse drag: mid-way the slides pinch toward the edge with more content, by at most 12%; let go, a whole slide.
+  expect(s0.cards, 'two edges behind').toBe(2);
+  expect(s0.sideways, 'nothing scrolls sideways').toBe(false);
+  // A mouse drag of 60% of the card commits.
   const b = (await stripOf(page).boundingBox())!;
   const y = b.y + b.height / 2;
-  const x0 = b.x + b.width * 0.6;
+  const x0 = b.x + b.width * 0.8;
   await page.mouse.move(x0, y);
   await page.mouse.down();
   for (let i = 1; i <= 12; i++) {
-    await page.mouse.move(x0 - (400 * i) / 12, y);
+    await page.mouse.move(x0 - (b.width * 0.6 * i) / 12, y);
     await page.waitForTimeout(16);
   }
-  const mid = await stripState(page);
-  expect(mid.left, 'a mouse drag scrolls it').toBeGreaterThan(150);
-  expect(Math.min(...mid.scales), 'a pinch toward an edge').toBeLessThan(0.995);
-  expect(Math.min(...mid.scales), 'at most ~12%').toBeGreaterThanOrEqual(0.875);
   await page.mouse.up();
-  await expect.poll(async () => (await stripState(page)).count).toBe('2–3 / 4');
-  await expect.poll(async () => (await stripState(page)).bits).toEqual([]);
-  expect((await stripState(page)).cards).toBe(1);
-  await expect.poll(() => restPinch(page), { message: 'unpinched once it rests on 2–3' }).toEqual([]);
-  // A vertical wheel over it steps it a slide and leaves the screen where it is…
+  await expect.poll(async () => (await stripState(page)).count).toBe('2 / 5');
+  expect((await stripState(page)).ds).toEqual(['-1', '0', '1', '2', '3']);
+  // A vertical wheel gesture steps it a card and leaves the screen where it is…
+  await page.waitForTimeout(300);
   await wheelStrip(page, 120, 2);
-  await expect.poll(async () => (await stripState(page)).count).toBe('3–4 / 4');
-  await expect.poll(async () => (await stripState(page)).bits).toEqual([]);
+  await expect.poll(async () => (await stripState(page)).count).toBe('3 / 5');
+  await page.waitForTimeout(400);
+  await wheelStrip(page, 120, 2);
+  await expect.poll(async () => (await stripState(page)).count).toBe('4 / 5');
+  await page.waitForTimeout(400);
+  await wheelStrip(page, 120, 2);
+  await expect.poll(async () => (await stripState(page)).count).toBe('5 / 5');
   const s3 = await stripState(page);
   expect(s3.screen, 'the screen did not scroll').toBe(s0.screen);
   expect(s3.keys, 'next at the end').toEqual([false, true]);
-  expect(s3.cards, 'no edge behind the last slide').toBe(0);
+  expect(s3.cards, 'no edge behind the last card').toBe(0);
   // …the keys step it back and forth…
   await layerOrPage(page).getByTestId('strip-prev').click();
-  await expect.poll(async () => (await stripState(page)).count).toBe('2–3 / 4');
+  await expect.poll(async () => (await stripState(page)).count).toBe('4 / 5');
   await layerOrPage(page).getByTestId('strip-next').click();
-  await expect.poll(async () => (await stripState(page)).count).toBe('3–4 / 4');
+  await expect.poll(async () => (await stripState(page)).count).toBe('5 / 5');
   // …and at its end the wheel scrolls the screen.
   await page.waitForTimeout(400);
   await wheelStrip(page, 200, 2);
   await expect.poll(async () => (await stripState(page)).screen, { message: 'at the end the wheel scrolls the screen' }).toBeGreaterThan(s0.screen);
 }
 const layerOrPage = (page: Page) => page.getByTestId('detail').first();
-/** The slides fully in view whose picture is pinched (scaleY < .999), as "slide k: scale". */
-const restPinch = (page: Page) =>
-  stripOf(page).evaluate((st) => {
-    const r = st.getBoundingClientRect();
-    return [...st.querySelectorAll<HTMLElement>('.dsi')].flatMap((x, i) => {
-      const b = x.getBoundingClientRect();
-      if (b.left < r.left - 1 || b.right > r.right + 1) return [];
-      const pic = x.querySelector('.dsl') ?? x;
-      const t = getComputedStyle(pic).transform;
-      const d = new DOMMatrix(t === 'none' ? undefined : t).d;
-      return d < 0.999 ? [`slide ${i + 1}: ${d.toFixed(4)}`] : [];
-    });
-  });
 
-// U88 (strip A): with two whole slides in view, the first one moves first (reading order), never the second; the other
-// shows ▶. A direct load at 1440 and a read opened from the board.
-test('the first of two slides in view is the one that plays @d1440', async ({ page }) => {
+// U88 on the deck: only the top card's media plays; the cards behind show ▶. After ›, the new top card's plays. A direct
+// load at 1440 and a read opened from the board.
+test('only the top card plays; the next one plays once it is on top @d1440', async ({ page }) => {
   const order = () =>
-    page.getByTestId('detail').first().evaluate((d) => [...d.querySelectorAll('.dsc-strip button[data-testid^=pause-]')].slice(0, 2).map((b) => b.getAttribute('aria-pressed')));
+    page.getByTestId('detail').first().evaluate((d) => [...d.querySelectorAll('.dsc-sbox > .exp-strip button[data-testid^=pause-]')].slice(0, 2).map((b) => b.getAttribute('aria-pressed')));
   await page.goto('/projects/crewmate/');
   await page.waitForSelector('html[data-engine=on][data-hydrated="1"]');
   await expect.poll(order, { timeout: 8000 }).toEqual(['false', 'true']);
+  await page.getByTestId('detail').first().getByTestId('strip-next').click();
+  await expect.poll(order, { timeout: 8000 }).toEqual(['true', 'false']);
   await openFromProjects(page);
   await expect.poll(order, { timeout: 8000 }).toEqual(['false', 'true']);
 });
 
-test('the strip scrolls by drag and by wheel; edge fades follow the scroll position @d1440', async ({ page }) => {
+test('the deck moves by drag, by wheel and by its keys @d1440', async ({ page }) => {
   await openFromProjects(page);
   await stripWorks(page);
 });
 
-// U38 (§7.13.4 amended): at 390 the strip is the desktop's horizontal strip, never a scroll box inside the page. One
-// whole slide shows (strip A: nothing of the next, "1 / 4", 44 × 44 keys); a sideways swipe moves it a slide, an upward
-// swipe over it scrolls the screen.
-test('at 390 the strip is horizontal: a sideways swipe moves it, an upward swipe over it scrolls the screen @t390', async ({ page }) => {
+// U38 on the deck: at 390 one whole card the column wide ("1 / 5", 44 × 44 keys), nothing scrolls sideways; a sideways
+// swipe takes the top card off, an upward swipe over it scrolls the screen.
+test('at 390 a sideways swipe moves the deck a card, an upward swipe over it scrolls the screen @t390', async ({ page }) => {
   await openFromProjects(page);
   await revealed(page);
-  const box = await stripOf(page).evaluate((st) => {
-    const r = st.getBoundingClientRect();
-    const s = [...st.querySelectorAll('.dsl')].map((e) => e.getBoundingClientRect());
-    return { vOver: st.scrollHeight - st.clientHeight, w: r.width, right: r.right, s0: s[0], s1: s[1] };
+  const box = await stripOf(page).evaluate((m) => {
+    const c = m.querySelector('.exp-slide[data-d="0"] .dsl')!.getBoundingClientRect();
+    return { w: m.getBoundingClientRect().width, cw: c.width, ch: c.height };
   });
-  expect(box.vOver, 'no vertical scroll box').toBeLessThanOrEqual(1);
-  expect(Math.abs(box.s0.width / box.s0.height - 1.6), 'a 16:10 slide').toBeLessThan(0.02);
-  expect(box.s0.width, 'one slide the strip wide').toBeGreaterThan(box.w - 1);
-  expect(box.s1.left, 'nothing of the next slide').toBeGreaterThanOrEqual(box.right);
+  expect(Math.abs(box.cw / box.ch - 1.6), 'a 16:10 card').toBeLessThan(0.02);
+  expect(box.cw, 'the card is the deck wide').toBeGreaterThan(box.w - 1);
   const s0 = await stripState(page);
-  expect(s0.cue, '"drag →" is gone').toBe(false);
-  expect(s0.count).toBe('1 / 4');
+  expect(s0.count).toBe('1 / 5');
   expect(s0.keys).toEqual([true, false]);
+  expect(s0.sideways).toBe(false);
   for (const k of await layer(page).locator('.strip-key').all()) {
     const kb = (await k.boundingBox())!;
     expect(Math.min(kb.width, kb.height), 'a 44 × 44 touch target').toBeGreaterThanOrEqual(44);
   }
-  await swipeStrip(page, 0, 220);
-  await expect.poll(async () => (await stripState(page)).count, { message: 'the sideways swipe moved the strip a slide' }).toBe('2 / 4');
-  await expect.poll(async () => (await stripState(page)).bits).toEqual([]);
+  await swipeStrip(page, 0, Math.round(box.w * 0.6));
+  await expect.poll(async () => (await stripState(page)).count, { message: 'the sideways swipe moved the deck a card' }).toBe('2 / 5');
   const s1 = await stripState(page);
   expect(s1.screen, 'not the screen').toBe(s0.screen);
   await swipeStrip(page, 220);
-  await expect.poll(async () => (await stripState(page)).screen, { message: 'an upward swipe over the strip scrolls the screen' }).toBeGreaterThan(s0.screen + 80);
-  expect((await stripState(page)).top, 'the strip itself never scrolls vertically').toBe(0);
+  await expect.poll(async () => (await stripState(page)).screen, { message: 'an upward swipe over the deck scrolls the screen' }).toBeGreaterThan(s0.screen + 80);
+  expect((await stripState(page)).count).toBe('2 / 5');
 });
 
 // U94 (uiux Pass 18): below 1024 the detail's keys page the strip, by touch and by mouse, and stay there: Next moves it a
 // slide and Prev back (it used to land and spring back to slide 1: the snap stayed on through the key's move, since the
 // rule that turns it off was the less specific one). At 390 and 768: the t390/t768 phones (taps), and a mouse at both.
 for (const vp of [null, { width: 390, height: 844 }, { width: 768, height: 1024 }] as const)
-  test(`U94: the detail's keys page the strip below 1024${vp ? ` with a mouse at ${vp.width}` : ' by tap'} @${vp ? 'd1440' : 't390 @t768'}`, async ({ page }) => {
+  test(`U94: the detail's keys page the deck below 1024${vp ? ` with a mouse at ${vp.width}` : ' by tap'} @${vp ? 'd1440' : 't390 @t768'}`, async ({ page }) => {
     if (vp) await page.setViewportSize(vp);
     await page.goto('/projects/crewmate/');
     await page.waitForSelector('html[data-engine=on][data-hydrated="1"]');
@@ -417,62 +371,42 @@ for (const vp of [null, { width: 390, height: 844 }, { width: 768, height: 1024 
     const next = d.getByTestId('strip-next');
     const prev = d.getByTestId('strip-prev');
     await next.scrollIntoViewIfNeeded();
-    await expect.poll(async () => (await stripState(page)).count).toBe('1 / 4');
-    const at = await stripOf(page).evaluate((st) => [...st.querySelectorAll<HTMLElement>('.dsi')].map((x) => x.offsetLeft));
-    // Where the strip sits: the slide whose start it is at (within a px), or -1.
-    const on = (left: number) => at.findIndex((x) => Math.abs(x - left) <= 1);
+    await expect.poll(async () => (await stripState(page)).count).toBe('1 / 5');
     const hit = vp ? (l: typeof next) => l.click() : (l: typeof next) => l.tap();
+    const top = async () => (await stripState(page)).ds.indexOf('0');
     await hit(next);
     await page.waitForTimeout(700);
     let s = await stripState(page);
-    expect([s.count, on(s.left)], 'Next moved it a slide and it stayed').toEqual(['2 / 4', 1]);
+    expect([s.count, await top()], 'Next moved it a card and it stayed').toEqual(['2 / 5', 1]);
     await hit(next);
     await page.waitForTimeout(700);
     s = await stripState(page);
-    expect([s.count, on(s.left)], 'Next again').toEqual(['3 / 4', 2]);
+    expect([s.count, await top()], 'Next again').toEqual(['3 / 5', 2]);
     await hit(prev);
     await page.waitForTimeout(700);
     s = await stripState(page);
-    expect([s.count, on(s.left)], 'Prev back a slide').toEqual(['2 / 4', 1]);
-    expect(s.bits, 'no fragment of a slide').toEqual([]);
+    expect([s.count, await top()], 'Prev back a card').toEqual(['2 / 5', 1]);
   });
 
-// Pass 18 nit: the deck's blank edges sit behind and below the slide, never above it: the 4 rows over the deck's box read
-// as the ground of the rows just above them (a rotated card's top-left corner used to peek ~90 × 2 px over the slide).
-test('the deck never shows above the slide it sits behind @d1440', async ({ page }) => {
+// Pass 18 nit on the deck: nothing of the cards behind shows above the top card (their turn lifts a corner there): the
+// deck clips everything above its top edge.
+test('the deck never shows above the card it sits behind @d1440', async ({ page }) => {
   await page.goto('/projects/crewmate/');
   await page.waitForSelector('html[data-engine=on][data-hydrated="1"]');
-  await page.waitForTimeout(1200);
-  const r = await page.getByTestId('detail').first().locator('.dsc-deck').evaluate((e) => {
-    const b = e.getBoundingClientRect();
-    return { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width) };
-  });
-  expect(r.w, 'the deck is shown at 1440').toBeGreaterThan(100);
-  const px = decode(await capture(page, { x: r.x, y: r.y - 12, width: Math.min(200, r.w), height: 12 }));
-  const W = px.width;
-  const H = px.height;
-  const row = (y: number) => y * W * 4;
-  const bad: string[] = [];
-  // Rows above the deck's top (the last 4 of the 12), against the top row of the capture (8 px higher: the ground).
-  const scale = H / 12;
-  for (let y = Math.round(8 * scale); y < H; y++)
-    for (let x = 0; x < W; x++) {
-      const i = row(y) + x * 4;
-      const g = row(0) + x * 4;
-      const d = Math.max(...[0, 1, 2].map((c) => Math.abs(px.data[i + c] - px.data[g + c])));
-      if (d > 6) bad.push(`(${x}, ${y})`);
-    }
-  expect(bad.slice(0, 8), `${bad.length} pixels above the deck differ from the ground`).toEqual([]);
+  await page.waitForTimeout(800);
+  const r = await stripOf(page).evaluate((m) => ({ clip: getComputedStyle(m).clipPath, top: m.getBoundingClientRect().top, card: m.querySelector('.exp-slide[data-d="0"]')!.getBoundingClientRect().top }));
+  expect(r.clip, 'clipped at the top').toMatch(/^inset\(0px /);
+  expect(Math.abs(r.card - r.top), 'the top card at the deck\'s top').toBeLessThanOrEqual(1);
 });
 
 // rstrip I-2: "Read another" fades the deck and the counter/keys row with the media, out and in: in no frame does a blank
 // deck or a counter row stand while the strip it belongs to has faded (or before it has come in).
 // rstrip minor 4: a trackpad's inertial flick (a stream of small wheel events, no pause) steps the strip one slide, not
 // one per 340 ms move: the next gesture starts after a quiet moment.
-test('one trackpad flick steps the detail strip one slide @d1440', async ({ page }) => {
+test('one trackpad flick steps the detail deck one card @d1440', async ({ page }) => {
   await openFromProjects(page);
   await revealed(page);
-  await expect.poll(async () => (await stripState(page)).count).toBe('1–2 / 4');
+  await expect.poll(async () => (await stripState(page)).count).toBe('1 / 5');
   const b = (await stripOf(page).boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   for (let i = 0; i < 60; i++) {
@@ -480,37 +414,16 @@ test('one trackpad flick steps the detail strip one slide @d1440', async ({ page
     await page.waitForTimeout(16);
   }
   await page.waitForTimeout(600);
-  expect((await stripState(page)).count, 'one slide for the one flick').toBe('2–3 / 4');
+  expect((await stripState(page)).count, 'one card for the one flick').toBe('2 / 5');
   // A second flick, after a pause, steps it again.
   for (let i = 0; i < 10; i++) {
     await page.mouse.wheel(0, 24);
     await page.waitForTimeout(16);
   }
-  await expect.poll(async () => (await stripState(page)).count).toBe('3–4 / 4');
+  await expect.poll(async () => (await stripState(page)).count).toBe('3 / 5');
 });
 
-// The owner's ruling (controller, batch D): where every slide is already in view (two on the detail above bp-drawer), there
-// is nothing to page: no counter, no keys, no deck, as for a one-slide item. No item has exactly two slides today, so the
-// crewmate read is cut to its first two (test-only) and re-laid out; at 390, where one shows, they stay.
-test('a detail whose slides all show has no counter, keys or deck; where one shows it pages @d1440 @t390', async ({ page }) => {
-  await page.goto('/projects/crewmate/');
-  await page.waitForSelector('html[data-engine=on][data-hydrated="1"]');
-  const d = page.getByTestId('detail').first();
-  await d.evaluate((el) => {
-    [...el.querySelectorAll('.dsc-track > .dsi')].slice(2).forEach((x) => x.remove());
-    dispatchEvent(new Event('resize'));
-  });
-  await page.waitForTimeout(300);
-  const shownOf = (sel: string) => d.locator(sel).evaluate((e) => getComputedStyle(e).display !== 'none' && (e as HTMLElement).offsetWidth > 0);
-  if (touch()) {
-    expect(await shownOf('.strip-keys'), 'one slide at a time at 390: the keys show').toBe(true);
-    return;
-  }
-  expect(await shownOf('.strip-keys'), 'no counter or keys').toBe(false);
-  expect(await shownOf('.dsc-deck'), 'no deck').toBe(false);
-});
-
-test('"Read another": the deck and the keys row fade with the strip, out and in @d1440', async ({ page }) => {
+test('"Read another": the caption row and the keys fade with the deck, out and in @d1440', async ({ page }) => {
   await openFromProjects(page);
   await page.evaluate(() => {
     const w = window as unknown as { __sw: string[]; __swOn: boolean };
@@ -525,10 +438,10 @@ test('"Read another": the deck and the keys row fade with the strip, out and in 
     const tick = () => {
       if (!w.__swOn) return;
       const d = document.querySelector('[data-testid=detail-layer] [data-testid=detail]');
-      const strip = op(d?.querySelector('.dsc-strip') ?? null);
+      const strip = op(d?.querySelector('.dsc-sbox > .exp-strip > .exp-media') ?? null);
       if (strip !== null)
         for (const [name, sel] of [
-          ['deck', '.dsc-deck'],
+          ['caption', '.exp-caps'],
           ['keys', '.strip-keys'],
         ] as const) {
           const o = op(d!.querySelector(sel));
@@ -626,10 +539,10 @@ for (const [from, to, a, b] of [
     expect(await moves(scene), `${b} plays again`).toBe(true);
   });
 
-/** The strip's bottom against the copy band's top (U25: ≥ 24 px). */
+/** The strip's bottom against the copy band's top (U25: ≥ 24 px). Resume Forge has no strip: its scoring test's box. */
 const stripGap = (page: Page) =>
   page.getByTestId('detail').first().evaluate((d) => {
-    const st = d.querySelector('.dsc-strip')!.getBoundingClientRect();
+    const st = (d.querySelector('.dsc-sbox > .exp-strip') ?? d.querySelector('.dsc-strip') ?? d.querySelector('.dsc-first > .dsc-sbox'))!.getBoundingClientRect();
     const copy = [...d.querySelectorAll('.dsc-first .dsc-t, .dsc-first .dsc-sum, .dsc-first .dsc-pills, .dsc-first .dsc-figs')].map((e) => e.getBoundingClientRect().top);
     return Math.min(...copy) - st.bottom;
   });
@@ -678,8 +591,9 @@ test('on a direct load of /projects/<slug>/: ×, Escape and the strip work the s
   await page.locator('[data-testid=board][data-ready="1"]').waitFor({ state: 'attached' });
   if (touch()) {
     await stripOf(page).scrollIntoViewIfNeeded();
-    await swipeStrip(page, 0, 220);
-    await expect.poll(async () => (await stripState(page)).left).toBeGreaterThan(80);
+    const w = (await stripOf(page).boundingBox())!.width;
+    await swipeStrip(page, 0, Math.round(w * 0.6));
+    await expect.poll(async () => (await stripState(page)).count).toBe('2 / 5');
   } else await stripWorks(page);
   // Escape from inside the detail (its strip focused) and × are the link to /projects/ (§4.2).
   await stripOf(page).focus();

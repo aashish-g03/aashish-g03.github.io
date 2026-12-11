@@ -378,6 +378,8 @@ export const COMMERCIAL: RegExp[] = [
 export const ITEM_SHAPES: RegExp[] = [
   /^(what|whats|which|how|why|where|does|do|did|is|are|was|were|can|could|has|have|tell|explain|describe|walk|show|give|more|compare|doesnt|dont|didnt|isnt|arent|wasnt|cant|wont|kitna fast|kaise|kya)\b/,
   /^(i )?(want|need|would like|d like) (to (know|understand|learn|hear|see)|help understanding)\b|^(i )?(wonder|am curious|m curious|im curious)\b/,
+  // His work on it as a fragment ("your backend work at leena", owner Dec 10).
+  /^(your|ur) (\w+ ){1,3}(work|role|part|contribution)$/,
 ];
 /** "You" about a Leena item only as its author: what he built, made, tested, designed, learned or did on it. */
 export const ITEM_AUTHOR =
@@ -440,7 +442,7 @@ export const FRAGMENT_WORDS = ['result', 'results', 'numbers', 'impact', 'metric
 /** An item whose own name is Leena's infrastructure: "leena's backend" stays Leena's internals, never the item. */
 export const INTERNAL_NAME = /\b(infra\w*|backend|architecture|database|db|cloud|servers?|platform)\b/;
 export const LEENA_INTERNAL =
-  /\b(stack|architecture|architected|infra\w*|database|db|cloud|aws|gcp|azure|servers?|hosted|hosting|internal\w*|roadmap|future|plans?|llms?|models?|providers?|codebase|services?|under the hood|security|compliance|vendors?|third party|written in|languages?)\b|\b(built|runs?|running|hosted|based) on\b/;
+  /\b(stack|architecture|architected|infra\w*|database|db|cloud|aws|gcp|azure|servers?|hosted|hosting|internal\w*|roadmap|future|plans?|planned|upcoming|llms?|models?|providers?|codebase|services?|under the hood|secur\w*|compliance|vendors?|third party|written in|languages?|scal(e|es|ed|ing|ability|able)|tech|technolog\w*|tooling|librar\w*|powers|powered|powering|behind|uses?|using|used)\b|\b(built|made) with\b|\b(built|runs?|running|hosted|based) on\b|\b(whats|what is|what s) next\b|\bnext (for|steps?|version|release|phase|up)\b|\b(launch|releas)\w*|\b(go|goes|went|gone|going) live\b|\b(is|are|was|were|has|have|had) (\w+ ){1,3}(live|out|shipped|available|generally available|ga)\b/;
 
 /** Award words: a question naming Leena with one asks about the awards ("what award did you get from Leena?"). */
 export const AWARD_WORDS = /\b(awards?|prizes?|won|win|cup|recogni[sz]\w*|football|united|trophy|honou?rs?)\b/;
@@ -456,6 +458,10 @@ export const MUST_ANSWER: { re: RegExp; to: ItemId | 'experience' }[] = [
   // "what's aashish's role at leena" (folded "aashish" → "you"); "what's your role at leena" stays forge's (near-miss 55).
   { re: /^(what is|what|whats) (you|aashish) (current )?role (at|in) leena$/, to: 'experience' },
   { re: /^how (did|do) (you|aashish) debug (the )?agents? (at|in) leena$/, to: 'debugging' },
+  // Owner, Dec 10: the debugging and evals work asked in his own words, Leena named or not.
+  { re: /^how (did|do) (you|aashish) debug (the )?(ai |llm )?agents? in (production|prod)( (at|in) leena)?$/, to: 'debugging' },
+  { re: /^how (did|do) (you|aashish) debug (the )?(production|prod) (issues|bugs|incidents|problems)( (at|in) leena)?$/, to: 'debugging' },
+  { re: /^how (did|do) (you|aashish) (evaluate|eval|test) (the |your )?(ai |llm )?agents?( (at|in) leena)?$/, to: 'evals' },
 ];
 
 /** The safe whole forms of a question that names Leena (after FOLD: "leena ai" is "leena"). */

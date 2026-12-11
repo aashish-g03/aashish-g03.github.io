@@ -396,7 +396,7 @@ export const boardScenarios: Scenario[] = [
           await (viewport === 'phone' ? x.tap() : x.click());
         } else {
           // At and below bp-drawer the detail is page content: Escape from inside it (its media strip focused).
-          if (viewport === 'phone') await d.locator('.dsc-strip').focus();
+          if (viewport === 'phone') await d.locator('.dsc-sbox > .exp-strip > .exp-media, .dsc-strip').first().focus();
           await page.keyboard.press('Escape');
         }
         await page.waitForURL('**/projects/');

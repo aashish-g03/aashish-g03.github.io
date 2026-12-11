@@ -228,12 +228,14 @@ test.describe('skip a beat', () => {
     await playBeat(page, 'awards', 'before');
     await notSkip('link', await target('[data-sec=awards] a', 'a'));
     // A button and the board: the board panel (the last of Projects) and its action row, while Experience's beat plays.
-    await playBeat(page, 'projects', 'experience');
+    // U109: the board's closed state is a 64 px footer row just above Experience's rule, held closed once that beat starts;
+    // so the read starts from the board's own link (it lands open) and moves on to the beat.
+    await playBeat(page, 'a-board', 'experience');
     // The action row's (the bar's Open opens the takeover, Task 39).
     await notSkip('button', await target('[data-art=board] .acts button', 'button'));
     await notSkip('board', await target('[data-testid=board]', 'board'));
     // A pause control (Task 44c): the work log's, its panel open in the band while Awards' beat plays.
-    await playBeat(page, 'experience', 'awards');
+    await playBeat(page, 'a-worklog', 'awards'); // U109: from the work log's own link, as for the board
     await notSkip('pause control', await target('[data-art=worklog] .pause', 'button'));
   });
 });
